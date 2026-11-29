@@ -13,9 +13,11 @@ const int NIGHT_DAY_PHASE = 4;
 in vec2 vTextureCoord;
 out vec4 fragColor;
 uniform sampler2D uTexture;
+
 uniform float uIntensity;
 uniform int uDayPhase;
 uniform sampler2D uLightPointTexture;
+uniform float uLocalLightStrength;
 
 vec4 nightColor(vec4 color) {
     vec3 nightColor = color.rgb * NIGHT_TINT;
@@ -36,13 +38,7 @@ vec4 changeColor(vec4 originalColor, vec4 targetColor, float intensity) {
     return originalColor;
 }
 
-float localLightStrength() {
-	if (uDayPhase == EVENING_DAY_PHASE) return uIntensity;
-	if (uDayPhase == NIGHT_DAY_PHASE) return 1.0 - uIntensity;
-	return 0.0;
-}
-
-vec4 applyLocalLight(vec4 globalLight, vec4 originalColor) {
+vec4 applyLocalLight(vec4 globalLight, vec4 originalColor, float localLightStrength) {
 	vec4 localLight = texture(uLightPointTexture, vTextureCoord);
 	vec3 localLightSrc = localLight.rgb / max(localLight.a, 0.001);
 	float localLightBrightness = max(localLightSrc.r, max(localLightSrc.g, localLightSrc.b));
@@ -50,7 +46,7 @@ vec4 applyLocalLight(vec4 globalLight, vec4 originalColor) {
 	vec3 tintedOriginalColor = originalColor.rgb * mix(vec3(1.0), localLightNormalized, 0.5);
 	tintedOriginalColor *= dot(originalColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(dot(tintedOriginalColor, vec3(0.2126, 0.7152, 0.0722)), 0.001);
 	tintedOriginalColor = clamp(tintedOriginalColor, 0.0, 1.0);
-	float k = clamp(localLight.a * localLightBrightness * localLightStrength(), 0.0, 1.0);
+	float k = clamp(localLight.a * localLightBrightness * localLightStrength, 0.0, 1.0);
 	return vec4(mix(globalLight.rgb, tintedOriginalColor, k), globalLight.a);
 }
 
@@ -60,15 +56,15 @@ void main(void) {
 
 	if(uDayPhase == MORNING_DAY_PHASE) {
 		globalLight = changeColor(morningColor(original), original, uIntensity);
-		globalLight = applyLocalLight(globalLight, original);
+		globalLight = applyLocalLight(globalLight, original, uLocalLightStrength);
 	} else if(uDayPhase == AFTERNOON_DAY_PHASE) {
 		globalLight = changeColor(original, eveningColor(original), uIntensity);
 	} else if(uDayPhase == EVENING_DAY_PHASE) {
 		globalLight = changeColor(eveningColor(original), nightColor(original), uIntensity);
-		globalLight = applyLocalLight(globalLight, original);
+		globalLight = applyLocalLight(globalLight, original, uLocalLightStrength);
 	} else if(uDayPhase == NIGHT_DAY_PHASE) {
 		globalLight = changeColor(nightColor(original), morningColor(original), uIntensity);
-		globalLight = applyLocalLight(globalLight, original);
+		globalLight = applyLocalLight(globalLight, original, uLocalLightStrength);
 	}
 
 	fragColor = globalLight;

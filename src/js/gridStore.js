@@ -1,10 +1,11 @@
 import './util.js';
 
 export class GridStore {
-    constructor(sizeUnitsConverter, gridContainerConfig) {
+    constructor(sizeUnitsConverter, chunkLeft = 0, chunkTop = 0) {
         this.sizeUnitsConverter = sizeUnitsConverter;
-        this.border = createBorder(sizeUnitsConverter, gridContainerConfig.chunkLeft, gridContainerConfig.chunkTop);
+        this.border = createBorder(sizeUnitsConverter, chunkLeft, chunkTop);
         this.chunks = [];
+        shiftLeftTopToChunk(this, chunkLeft, chunkTop);
     }
 
     getChunkByPixel(pixelX, pixelY) {
@@ -12,11 +13,22 @@ export class GridStore {
         const chunkY = this.sizeUnitsConverter.chunkYFromPixelY(pixelY)
         return getChunk(this, chunkX, chunkY);
     }
+    
+    getTileByPixel(pixelX, pixelY, layerName) {
+        const chunk = this.getChunkByPixel(pixelX, pixelY);
+        if(!chunk) return null;
+
+        const localTileX = this.sizeUnitsConverter.tileXFromPixelX(pixelX - chunk.pixelLeft);
+        const localTileY = this.sizeUnitsConverter.tileYFromPixelY(pixelY - chunk.pixelTop);
+        return chunk.getTile(localTileX, localTileY, layerName) ?? null;
+    }
 
     shiftCenterToPixel(pixelX, pixelY) {
         const chunkX = this.sizeUnitsConverter.chunkXFromPixelX(pixelX);
         const chunkY = this.sizeUnitsConverter.chunkYFromPixelY(pixelY)
-        return shiftCenterToChunk(this, chunkX, chunkY);
+        const chunkLeft = chunkX - Math.floor(this.sizeUnitsConverter.worldWidthInChunk / 2);
+        const chunkTop = chunkY - Math.floor(this.sizeUnitsConverter.worldHeightInChunk / 2);
+        return shiftLeftTopToChunk(this, chunkLeft, chunkTop);
     }
 
     isPixelInMap(pixelX, pixelY) {
@@ -43,22 +55,22 @@ export class GridStore {
         }
     }
 
-    localPixelXInGrid(pixelX) {
+    localPixelXFromGlobalPixelX(pixelX) {
         return pixelX - this.border.pixelLeft;
     }
 
-    localPixelYInGrid(pixelY) {
+    localPixelYFromGlobalPixelY(pixelY) {
         return pixelY - this.border.pixelTop;
     }
 
-    localLeftPixelOfChunkInGrid(chunkX) {
+    localLeftPixelOfChunkInGridFromGlobalChunkX(chunkX) {
         const globalLeftPixelOfChunk = this.sizeUnitsConverter.leftPixelOfChunk(chunkX);
-        return this.localPixelXInGrid(globalLeftPixelOfChunk);
+        return this.localPixelXFromGlobalPixelX(globalLeftPixelOfChunk);
     }
 
-    localTopPixelOfChunkInGrid(chunkY) {
+    localTopPixelOfChunkInGridFromGlobalChunkY(chunkY) {
         const globalTopPixelOfChunk = this.sizeUnitsConverter.topPixelOfChunk(chunkY);
-        return this.localPixelYInGrid(globalTopPixelOfChunk);
+        return this.localPixelYFromGlobalPixelY(globalTopPixelOfChunk);
     }
 }
 
@@ -83,10 +95,7 @@ function getChunk(grid, chunkX, chunkY) {
     return grid.chunks[localChunkX + localChunkY * grid.sizeUnitsConverter.worldWidthInChunk];
 }
 
-function shiftCenterToChunk(grid, chunkX, chunkY) {
-    const newChunkLeft = chunkX - Math.floor(grid.sizeUnitsConverter.worldWidthInChunk / 2);
-    const newChunkTop = chunkY - Math.floor(grid.sizeUnitsConverter.worldHeightInChunk / 2);
-
+function shiftLeftTopToChunk(grid, newChunkLeft, newChunkTop) {
     const allChunks = [], createdChunks = [], removedChunks = [], retainedChunks = [];
 
     for(let y = 0; y < grid.sizeUnitsConverter.worldHeightInChunk; y++) {
@@ -135,38 +144,17 @@ export class Chunk {
         this.tiles = [];
     }
 
-    addToChunk(obj, objType) {
+    addObj(obj, objType) {
         this.objectsByType[objType] ??= [];
         this.objectsByType[objType].push(obj);
     }
 
-    removeFromChunk(obj, objType) {
+    removeObj(obj, objType) {
         this.objectsByType[objType]?.remove(obj);
     }
 
-    countByTypeInChunk(objType) {
+    countObjsByTypeInChunk(objType) {
         return this.objectsByType[objType]?.length ?? 0;
-    }
-
-    getTileContainerByLocalCoords(localTileX, localTileY) {
-        const index = localTileX + localTileY * this.sizeUnitsConverter.chunkSizeInTile;
-        this.tiles[index] ??= {};
-        return this.tiles[index];
-    }
-
-    forEachTileContainer(callback) {
-        this.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
-            const tileContainer = this.getTileContainerByLocalCoords(localTileX, localTileY);
-            callback(globalTileX, globalTileY, localTileX, localTileY, tileContainer);
-        });
-    }
-
-    forEachTileCoords(callback) {
-        const tileLeft = this.sizeUnitsConverter.leftTileOfChunk(this.chunkX);
-        const tileTop = this.sizeUnitsConverter.topTileOfChunk(this.chunkY);
-        for(let y = 0; y < this.sizeUnitsConverter.chunkSizeInTile; y++)
-            for (let x = 0; x < this.sizeUnitsConverter.chunkSizeInTile; x++)
-                callback(tileLeft + x, tileTop + y, x, y);
     }
 
     forEachObj(callback) {
@@ -178,4 +166,37 @@ export class Chunk {
         const objects = this.objectsByType[objType] ??= [];
         for(let i = objects.length - 1; i >= 0; --i) callback(objects[i], objType);
     }
+
+
+    getTile(localTileX, localTileY, layerName) {
+        const index = getTileContainerIndex(this, localTileX, localTileY);
+        return this.tiles[index]?.[layerName];
+    }
+
+    setTile(localTileX, localTileY, layerName, tile) {
+        const index = getTileContainerIndex(this, localTileX, localTileY);
+        this.tiles[index] ??= {};
+        this.tiles[index][layerName] = tile;
+    }
+
+    forEachTile(callback) {
+        this.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
+            const index = getTileContainerIndex(this, localTileX, localTileY);
+            const tileContainer = this.tiles[index];
+            for (const layerName of Object.keys(tileContainer ?? {}))
+                callback(globalTileX, globalTileY, localTileX, localTileY, layerName, tileContainer[layerName]);
+        });
+    }
+
+    forEachTileCoords(callback) {
+        const tileLeft = this.sizeUnitsConverter.leftTileOfChunk(this.chunkX);
+        const tileTop = this.sizeUnitsConverter.topTileOfChunk(this.chunkY);
+        for(let y = 0; y < this.sizeUnitsConverter.chunkSizeInTile; y++)
+            for (let x = 0; x < this.sizeUnitsConverter.chunkSizeInTile; x++)
+                callback(tileLeft + x, tileTop + y, x, y);
+    }
+}
+
+function getTileContainerIndex(chunk, localTileX, localTileY) {
+    return localTileX + localTileY * chunk.sizeUnitsConverter.chunkSizeInTile;
 }

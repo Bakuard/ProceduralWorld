@@ -68,6 +68,10 @@ export class DenseArray {
         return false;
     }
 
+    clear() {
+        this.innerArray.length = 0;
+    }
+
     get(index) {
         return this.innerArray[index];
     }

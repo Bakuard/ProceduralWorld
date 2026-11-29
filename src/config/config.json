@@ -11,34 +11,63 @@
     "startPhase": "afternoon",
     "startPhaseProgress": 0
   },
-  "sizeUnitsConverter": {
-    "tileWidth": 60,
-    "tileHeight": 60,
-    "chunkSizeInTile": 10,
-    "worldWidthInChunk": 5,
-    "worldHeightInChunk": 5
+  "mainScene": {
+    "sizeUnitsConverter": {
+      "tileWidth": 64,
+      "tileHeight": 64,
+      "chunkSizeInTile": 10,
+      "worldWidthInChunk": 5,
+      "worldHeightInChunk": 5
+    },
+    "grid": {
+      "loadDistanceInChunk": 1.3
+    }
   },
-  "grid": {
-    "chunkLeft": 0,
-    "chunkTop": 0,
-    "loadDistanceInChunk": 1.3
+  "tombScene": {
+    "sizeUnitsConverter": {
+      "tileWidth": 64,
+      "tileHeight": 64,
+      "chunkSizeInTile": 16,
+      "worldWidthInChunk": 2,
+      "worldHeightInChunk": 2
+    }
   },
   "mapGenerator": {
-    "seed": null,
-    "startTileX": 0,
-    "startTileY": 0,
+    "seed": 842777,
+    "spawnPoint": {
+      "startTileX": 0,
+      "startTileY": 0,
+      "maxRadiusInTile": 100,
+      "step": 1
+    },
     "octaves": 16,
     "persistence": 0.5,
     "frequency": 0.01,
     "frequencyMod": 2,
     "distanceBetweenTreesInTile": 2,
-    "treeRandomOffsetInPixel": 30
-  },
-  "camera": {
-    "deadZoneLeftIndent": 0.4,
-    "deadZoneRightIndent": 0.4,
-    "deadZoneTopIndent": 0.4,
-    "deadZoneBottomIndent": 0.4
+    "treeJitter": 0.7,
+    "terrainHeights": {
+      "waterMax": 0.45,
+      "sandMax": 0.48,
+      "grassMax": 0.82
+    },
+    "trees": {
+      "minHeight": 0.6,
+      "maxHeight": 0.75,
+      "littleOakMaxNoise": 0.6,
+      "bigOakMaxNoise": 0.8,
+      "heightOakMaxNoise": 0.95,
+      "deadLittleOakMaxNoise": 0.97,
+      "deadBigOakMaxNoise": 0.99
+    },
+    "dungeons": {
+      "cellSizeInChunk": 5,
+      "attemptNumber": 1,
+      "minHeight": 0.76,
+      "maxHeight": 0.82,
+      "bodyWidthNormalized": 1,
+      "bodyHeightNormalized": 0.2
+    }
   },
   "player": {
     "speed": 170,
@@ -91,6 +120,12 @@
     "roamingRadiusInPixels": 300,
     "bodyWidth": 36,
     "bodyHeight": 30
+  },
+  "camera": {
+    "deadZoneLeftIndent": 0.4,
+    "deadZoneRightIndent": 0.4,
+    "deadZoneTopIndent": 0.4,
+    "deadZoneBottomIndent": 0.4
   },
   "minimap": {
     "minScale": 0.3,
