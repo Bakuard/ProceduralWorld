@@ -13,6 +13,15 @@ export class GridStore {
         const chunkY = this.sizeUnitsConverter.chunkYFromPixelY(pixelY)
         return getChunk(this, chunkX, chunkY);
     }
+    
+    getTileByPixel(pixelX, pixelY, layerName) {
+        const chunk = this.getChunkByPixel(pixelX, pixelY);
+        if(!chunk) return null;
+
+        const localTileX = this.sizeUnitsConverter.tileXFromPixelX(pixelX - chunk.pixelLeft);
+        const localTileY = this.sizeUnitsConverter.tileYFromPixelY(pixelY - chunk.pixelTop);
+        return chunk.getTile(localTileX, localTileY, layerName) ?? null;
+    }
 
     shiftCenterToPixel(pixelX, pixelY) {
         const chunkX = this.sizeUnitsConverter.chunkXFromPixelX(pixelX);

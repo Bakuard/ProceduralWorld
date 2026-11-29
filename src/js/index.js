@@ -204,6 +204,20 @@ function calculatePlayerVelocity(player, eventManager, deltaMS) {
     player.velocity.scaleBy(player.speed * (deltaMS / 1000));
 }
 
+function adjustPlayerVelocityByTiles(player, gridStore, config) {
+    if(player.velocity.isZero()) return;
+
+    const halfWidth = config.player.bodyWidth / 2;
+    const nextX = player.x + player.velocity.x;
+    const nextY = player.y + player.velocity.y;
+
+    const leftFootWall = gridStore.getTileByPixel(nextX - halfWidth, nextY, objectTypes.tombWallTile);
+    const rightFootWall = gridStore.getTileByPixel(nextX + halfWidth, nextY, objectTypes.tombWallTile);
+    if(leftFootWall || rightFootWall) {
+        player.velocity.set(0, 0);
+    }
+}
+
 function consumeEnergyWhileMoving(player, config, deltaMS) {
     const energyLossAmount = config.player.energy.runningEnergyLossPerSec * (deltaMS / 1000);
     if(player.energy.currentEnergy < energyLossAmount) return false;
@@ -213,9 +227,7 @@ function consumeEnergyWhileMoving(player, config, deltaMS) {
     return true;
 }
 
-function movePlayer(player, eventManager, collisionManager, config, deltaMS) {
-    calculatePlayerVelocity(player, eventManager, deltaMS);
-
+function applyPlayerMovement(player, collisionManager, config, deltaMS) {
     if(player.velocity.isZero()) return;
 
     if(!consumeEnergyWhileMoving(player, config, deltaMS)) {
@@ -265,8 +277,10 @@ function damagePlayer(player, damage) {
     player.energy.currentEnergy = Math.max(0, player.energy.currentEnergy - damage);
 }
 
-function updatePlayer(player, eventManager, collisionManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, config, deltaMS) {
-    movePlayer(player, eventManager, collisionManager, config, deltaMS);
+function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, config, deltaMS) {
+    calculatePlayerVelocity(player, eventManager, deltaMS);
+    adjustPlayerVelocityByTiles(player, gridStore, config);
+    applyPlayerMovement(player, collisionManager, config, deltaMS);
     playerAttack(player, eventManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, collisionManager, config);
     recoverEnergy(player, config, deltaMS);
 }
@@ -360,22 +374,37 @@ function updateAllFireballsView(allPools, lightManager, camera, config, ticker) 
     });
 }
 
-function moveFireball(fireball, collisionManager, deltaMS) {
+function calculateFireballVelocity(fireball, deltaMS) {
     fireball.velocity.normalize().scaleBy(fireball.speed * (deltaMS / 1000));
+}
+
+function adjustFireballVelocityByTiles(fireball, gridStore) {
+    const nextX = fireball.x + fireball.velocity.x;
+    const nextY = fireball.y + fireball.velocity.y;
+
+    if(gridStore.getTileByPixel(nextX, nextY, objectTypes.tombWallTile)) {
+        fireball.velocity.set(0, 0);
+    }
+}
+
+function applyFireballMovement(fireball, collisionManager) {
     fireball.x += fireball.velocity.x;
     fireball.y += fireball.velocity.y;
 
     collisionManager.setPositionAndAngle(fireball.body, fireball.x, fireball.y, fireball.velocity.getAngleInRadian());
 }
 
-function updateAllFireballs(allPools, camera, objectsSpriteContainer, lightManager, collisionManager, config, deltaMS) {
+function updateAllFireballs(allPools, gridStore, camera, objectsSpriteContainer, lightManager, collisionManager, config, deltaMS) {
     allPools[objectTypes.fireball].forEachUsed(fireball => {
-        moveFireball(fireball, collisionManager, deltaMS);
+        calculateFireballVelocity(fireball, deltaMS);
+        adjustFireballVelocityByTiles(fireball, gridStore);
 
         fireball.lifeTimeInMillis -= deltaMS;
-        if(fireball.lifeTimeInMillis <= 0) {
+        if(fireball.lifeTimeInMillis <= 0 || fireball.velocity.isZero()) {
             removeGameObj(fireball, allPools, lightManager, collisionManager);
             createExplosion(fireball.x, fireball.y, allPools, camera, objectsSpriteContainer, lightManager, collisionManager, config);
+        } else {
+            applyFireballMovement(fireball, collisionManager);
         }
     });
 }
@@ -992,8 +1021,8 @@ class MainScene {
     update(ticker) {
         //Обновляем модель
         this.sessionData.calendar.addMs(ticker.deltaMS);
-        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
-        updateAllFireballs(this.globalGameData.allPools, this.sessionData.camera, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
+        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
+        updateAllFireballs(this.globalGameData.allPools, this.gridStore, this.sessionData.camera, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
         spawnSlimes(this.sessionData.calendar, this.spawnSlimeTimer, this.gridStore, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
         updateAllSlimes(this.globalGameData.allPools, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.sessionData.player, this.globalGameData.config, ticker.deltaMS);
 
@@ -1121,8 +1150,8 @@ class TombScene {
     update(ticker) {
         this.sessionData.calendar.addMs(ticker.deltaMS);
 
-        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
-        updateAllFireballs(this.globalGameData.allPools, this.sessionData.camera, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
+        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
+        updateAllFireballs(this.globalGameData.allPools, this.gridStore, this.sessionData.camera, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
 
         this.globalGameData.collisionManager.handleCollisions();
 
