@@ -14,10 +14,11 @@ const dayPhasesNumber = Object.freeze({
 
 export class Calendar {
     constructor(calendarConfig) {
-        this.morningInMs = calendarConfig.morningInSec * 1000;
-        this.afternoonInMs = calendarConfig.afternoonInSec * 1000;
-        this.eveningInMs = calendarConfig.eveningInSec * 1000;
-        this.nightInMs = calendarConfig.nightInSec * 1000;
+        this.hourInMs = calendarConfig.hourInSec * 1000;
+        this.morningInMs = calendarConfig.morningInHour * this.hourInMs;
+        this.afternoonInMs = calendarConfig.afternoonInHour * this.hourInMs;
+        this.eveningInMs = calendarConfig.eveningInHour * this.hourInMs;
+        this.nightInMs = calendarConfig.nightInHour * this.hourInMs;
         this.startPhase = calendarConfig.startPhase;
         this.startPhaseProgress = calendarConfig.startPhaseProgress;
 
@@ -27,6 +28,7 @@ export class Calendar {
     setTimeInMs(totalElapsedTimeInMs) {
         this.totalElapsedTimeInMs = totalElapsedTimeInMs;
         this.msSinceDayStart = this.totalElapsedTimeInMs % getTotalDayDurationInMs(this);
+        this.currentHour = this.msSinceDayStart / this.hourInMs;
         this.totalDays = Math.floor(this.totalElapsedTimeInMs / getTotalDayDurationInMs(this));
 
         if(this.msSinceDayStart < this.morningInMs)
@@ -68,6 +70,14 @@ export class Calendar {
 
     isNight() {
         return this.currentPhase === dayPhases.night;
+    }
+
+    getCurrentHour() {
+        return this.currentHour;
+    }
+
+    getCurrentPhaseHour() {
+        return getMsSincePhaseStart(this) / this.hourInMs;
     }
 
     isCurrentPhaseBetween(phaseStart, phaseEnd) {
