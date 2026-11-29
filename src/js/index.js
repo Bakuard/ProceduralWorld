@@ -977,7 +977,7 @@ class MainScene {
         populateChunks(this.gridStore.chunks, this.gridStore, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config);
 
         //Включаем освещение
-        this.globalGameData.lightManager.enableLighting();
+        this.globalGameData.lightManager.enableAmbientLighting();
 
         //Регистрируем обработку коллизий
         this.globalGameData.collisionManager.registerHandler(objectTypes.fireball, objectTypes.slime, (fireball, slime) => {
@@ -1014,7 +1014,7 @@ class MainScene {
         updateAllSlimesView(this.globalGameData.allPools, this.sessionData.camera, ticker);
 
         //Обновляем освещение
-        this.globalGameData.lightManager.updateLighting(this.sessionData.calendar, this.globalGameData.view.renderer);
+        this.globalGameData.lightManager.updateAmbientLighting(this.sessionData.calendar, this.globalGameData.view.renderer);
 
         //Обновляем внешний вид миникарту по необходимости
         updateMinimapView(this.minimap, this.globalGameData.allPools, this.gridStore, this.sizeUnitsConverter, this.sessionData.eventManager);
@@ -1037,7 +1037,7 @@ class MainScene {
         this.globalGameData.allPools[objectTypes.explosion].forEachUsed(fireball => removeGameObj(fireball, this.globalGameData.allPools, this.globalGameData.lightManager, this.globalGameData.collisionManager));
         destroyMinimap(this.minimap);
 
-        this.globalGameData.lightManager.disableLighting();
+        this.globalGameData.lightManager.disableAmbientLighting();
         this.globalGameData.collisionManager.unregisterAllBodies();
         this.globalGameData.collisionManager.unregisterAllHandlers();
     }
@@ -1113,6 +1113,9 @@ class TombScene {
         this.globalGameData.collisionManager.registerHandler(objectTypes.player, objectTypes.tombExit, () => {
             this.sessionData.sceneManager.requestSceneSwitch(new MainScene(this.globalGameData, this.sessionData, this.returnPoint));
         });
+
+        //Включаем освещение
+        this.globalGameData.lightManager.enableDungeonLighting();
     }
 
     update(ticker) {
@@ -1128,6 +1131,8 @@ class TombScene {
         updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.sessionData.camera, this.globalGameData.config, ticker);
         updateAllExplosionsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.sessionData.camera, ticker);
 
+        this.globalGameData.lightManager.updateDungeonLighting(this.globalGameData.view.renderer);
+
         this.globalGameData.view.renderer.render(this.globalGameData.view.stage);
 
         updateHUD(this.globalGameData.uiManager, this.sessionData.player);
@@ -1140,6 +1145,7 @@ class TombScene {
         this.globalGameData.allPools[objectTypes.fireball].forEachUsed(fireball => removeGameObj(fireball, this.globalGameData.allPools, this.globalGameData.lightManager, this.globalGameData.collisionManager));
         this.globalGameData.allPools[objectTypes.explosion].forEachUsed(fireball => removeGameObj(fireball, this.globalGameData.allPools, this.globalGameData.lightManager, this.globalGameData.collisionManager));
 
+        this.globalGameData.lightManager.disableDungeonLighting();
         this.globalGameData.collisionManager.unregisterAllBodies();
         this.globalGameData.collisionManager.unregisterAllHandlers();
     }

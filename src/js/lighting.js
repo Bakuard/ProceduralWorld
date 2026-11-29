@@ -2,11 +2,13 @@ import {Assets, Container, defaultFilterVert, Filter, RenderTexture, Sprite} fro
 import {dayPhases} from "./calendar";
 
 export class LightManager {
-    static nightShaderCode = 'nightShaderCode';
+    static ambientLightingCode = 'ambientLightingCode';
+    static dungeonLightingCode = 'dungeonLightingCode';
     static pointLightTexture = 'point_light_texture';
 
     static async loadShaders() {
-        await Assets.load({ alias: LightManager.nightShaderCode, src: 'shaders/night.glsl',  parser: 'text' });
+        await Assets.load({ alias: LightManager.ambientLightingCode, src: 'shaders/ambient-and-point-lighting.glsl',  parser: 'text' });
+        await Assets.load({ alias: LightManager.dungeonLightingCode, src: 'shaders/dungeon-and-point-lighting.glsl',  parser: 'text' });
     }
 
     static async loadTextures() {
@@ -34,29 +36,55 @@ export class LightManager {
             scaleMode: 'linear'
         });
 
-        this.nightShader = Filter.from({
+        this.ambientLightingShader = Filter.from({
             gl: {
-                fragment: Assets.get(LightManager.nightShaderCode),
+                fragment: Assets.get(LightManager.ambientLightingCode),
                 vertex: defaultFilterVert
             },
             resources: {
                 timeUniforms: {
                     uIntensity: { value: 0.0, type: 'f32' },
-                    uDayPhase: { value: 1, type: 'i32' }
+                    uDayPhase: { value: 1, type: 'i32' },
+                    uLocalLightStrength: { value: 0.0, type: 'f32' }
                 },
                 uLightPointTexture: this.lightPointTexture.source
             },
         });
+        this.disableAmbientLighting();
+
+        this.dungeonLightingShader = Filter.from({
+            gl: {
+                fragment: Assets.get(LightManager.dungeonLightingCode),
+                vertex: defaultFilterVert
+            },
+            resources: {
+                dungeonUniforms: {
+                    uLocalLightStrength: { value: 1.0, type: 'f32' }
+                },
+                uLightPointTexture: this.lightPointTexture.source
+            }
+        });
+        this.disableDungeonLighting();
+
         const existingFilters = targetContainer.filters ?? [];
-        targetContainer.filters = [...existingFilters, this.nightShader];
+        targetContainer.filters = [...existingFilters, this.ambientLightingShader, this.dungeonLightingShader];
     }
 
-    enableLighting() {
-        this.nightShader.enabled = true;
+    enableAmbientLighting() {
+        this.ambientLightingShader.enabled = true;
     }
 
-    disableLighting() {
-        this.nightShader.enabled = false;
+    disableAmbientLighting() {
+        this.ambientLightingShader.enabled = false;
+        this.lightPointContainer?.removeChildren();
+    }
+
+    enableDungeonLighting() {
+        this.dungeonLightingShader.enabled = true;
+    }
+
+    disableDungeonLighting() {
+        this.dungeonLightingShader.enabled = false;
         this.lightPointContainer?.removeChildren();
     }
 
@@ -91,15 +119,18 @@ export class LightManager {
         this.lightPointTexture.resize(viewportWidth, viewportHeight, this.resolution);
     }
 
-    updateLighting(calendar, renderer) {
-        this.#renderPointLightingToTexture(calendar, renderer);
+    updateAmbientLighting(calendar, renderer) {
         this.#updateGlobalLightShader(calendar);
+        const { uLocalLightStrength } = this.ambientLightingShader.resources.timeUniforms.uniforms;
+        if(uLocalLightStrength > 0) this.#renderPointLightingToTexture(renderer);
+    }
+
+    updateDungeonLighting(renderer) {
+        this.#renderPointLightingToTexture(renderer);
     }
 
 
-    #renderPointLightingToTexture(calendar, renderer) {
-        if(calendar.isAfternoon()) return;
-
+    #renderPointLightingToTexture(renderer) {
         renderer.render({
             container: this.lightPointContainer,
             target: this.lightPointTexture,
@@ -107,9 +138,16 @@ export class LightManager {
         });
     }
 
+
+    #calculateLocalLightStrength(currentPhase, intensity) {
+        if(currentPhase === dayPhases.evening) return intensity;
+        if(currentPhase === dayPhases.night) return 1.0 - intensity;
+        return 0;
+    }
+
     #updateGlobalLightShader(calendar) {
         const currentDayPhaseProgress = calendar.getCurrentPhaseProgress();
-        const timeUniforms = this.nightShader.resources.timeUniforms.uniforms;
+        const timeUniforms = this.ambientLightingShader.resources.timeUniforms.uniforms;
         let transitionFraction = 0;
         switch(calendar.getCurrentPhase()) {
             case dayPhases.morning:
@@ -130,5 +168,6 @@ export class LightManager {
                 break;
         }
         timeUniforms.uIntensity = Math.max(0, (currentDayPhaseProgress - (1 - transitionFraction)) / transitionFraction);
+        timeUniforms.uLocalLightStrength = this.#calculateLocalLightStrength(calendar.getCurrentPhase(), timeUniforms.uIntensity);
     }
 }
