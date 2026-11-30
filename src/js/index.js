@@ -653,14 +653,15 @@ function populateChunks(chunks, gridStore, allPools, mapGenerator, sizeUnitsConv
     }
 }
 
-function recenterWorldOnPixel(pixelX, pixelY, player, gridStore, lightManager, collisionManager, allPools, mapGenerator, sizeUnitsConverter, noiseGenerator, camera, gameObjects, allTileSpritesContainer, objectsSpriteContainer, config) {
+function recenterWorldOnPixel(pixelX, pixelY, player, gridStore, lightManager, collisionManager, allPools, mapGenerator, sizeUnitsConverter, noiseGenerator, camera, eventManager, gameObjects, allTileSpritesContainer, objectsSpriteContainer, config) {
     const result = gridStore.shiftCenterToPixel(pixelX, pixelY);
-    updateCamera(camera, player, result.newBorder, gameObjects);
+    updateCamera(camera, player, result.newBorder, gameObjects, eventManager);
 
     for(let chunk of result.retainedChunks) {
         updateChunkTileContainerPosition(chunk, gridStore);
         chunk.forEachObj((obj, objType) => setSpritePosition(obj.sprite, obj.x, obj.y, camera));
     }
+    allPools[objectTypes.explosion].forEachUsed(obj => setSpritePosition(obj.sprite, obj.x, obj.y, camera));
     removeChunksWithAllObjs(result.removedChunks, allPools, lightManager, collisionManager);
     populateChunks(result.createdChunks, gridStore, allPools, mapGenerator, sizeUnitsConverter, noiseGenerator, camera, allTileSpritesContainer, objectsSpriteContainer, collisionManager, config);
 }
@@ -678,13 +679,13 @@ function createMinimap(eventManager, viewportWidth, viewportHeight, container, m
         scroll: { isScrolling: false, scrollRecentX: 0, scrollRecentY: 0 }
     };
 
-    eventManager.registerInbox('Minimap', InputEvents.KeyM, InputEvents.Wheel, InputEvents.PointerDown, InputEvents.PointerUp, InputEvents.PointerMove, InputEvents.Resize);
+    eventManager.registerInbox('Minimap', InputEvents.KeyM, 'scaleMinimap', InputEvents.PointerDown, InputEvents.PointerUp, InputEvents.PointerMove, InputEvents.Resize);
     minimap.container.eventMode = 'static';
     minimap.container.on('pointerupoutside', event => eventManager.pushEvent(InputEvents.PointerUp, event, 'Minimap'));
     minimap.container.on('pointerup', event => eventManager.pushEvent(InputEvents.PointerUp, event, 'Minimap'));
     minimap.container.on('pointerdown', event => eventManager.pushEvent(InputEvents.PointerDown, event, 'Minimap'));
     minimap.container.on('globalpointermove', event => eventManager.pushEvent(InputEvents.PointerMove, event, 'Minimap'));
-    minimap.container.on('wheel', event => eventManager.pushEvent(InputEvents.Wheel, event, 'Minimap'));
+    minimap.container.on('wheel', event => eventManager.pushEvent('scaleMinimap', event));
 
     minimap.container.addChild(minimap.staticObjects);
     minimap.container.visible = false;
@@ -787,7 +788,7 @@ function switchMinimapVisibility(minimap, allPools, gridStore, sizeUnitsConverte
 function scaleMinimap(minimap, eventManager) {
     if(!minimap.container.visible) return;
 
-    const event = eventManager.pullEvent('Minimap', InputEvents.Wheel);
+    const event = eventManager.pullEvent('Minimap', 'scaleMinimap');
     if(!event) return;
 
     minimap.scale += event.deltaY > 0 ? -0.1 : 0.1;
@@ -828,11 +829,15 @@ function updateMinimapView(minimap, allPools, gridStore, sizeUnitsConverter, eve
 }
 
 
-function updateCamera(camera, player, gridStoreBorder, gameObjects) {
+function updateCamera(camera, player, gridStoreBorder, gameObjects, eventManager) {
+    const scaleEvent = eventManager.pullEvent('Camera', 'scaleWorld');
+    if(scaleEvent) camera.scale(camera.getScale() + (scaleEvent.deltaY > 0 ? -0.1 : 0.1));
+
     camera.followIfOutOfDeadZone(player.x, player.y);
     const stageX = camera.toViewportPixelX(gridStoreBorder.pixelLeft);
     const stageY = camera.toViewportPixelY(gridStoreBorder.pixelTop);
     gameObjects.position.set(stageX, stageY);
+    gameObjects.scale.set(camera.getScale());
 }
 
 
@@ -944,14 +949,11 @@ function subscribeOnEvents() {
             sessionData.eventManager.pushEvent(event.code, event);
         }
     });
-    sessionData.domEventUtil.on(document, 'keyup', event => {
-        sessionData.eventManager.clearEventForAll(event.code);
-    });
+    sessionData.domEventUtil.on(document, 'keyup', event => sessionData.eventManager.clearEventForAll(event.code));
 
     globalGameData.view.gameObjects.eventMode = 'static';
-    globalGameData.view.gameObjects.on('pointertap', event => {
-        sessionData.eventManager.pushEvent(InputEvents.PointerTap, event);
-    });
+    globalGameData.view.gameObjects.on('pointertap', event => sessionData.eventManager.pushEvent(InputEvents.PointerTap, event));
+    globalGameData.view.gameObjects.on('wheel', event => sessionData.eventManager.pushEvent('scaleWorld', event));
 }
 
 function createSession() {
@@ -960,6 +962,7 @@ function createSession() {
     sessionData.eventManager = new EventManager();
     sessionData.domEventUtil = new DOMEventUtil();
     sessionData.camera = new Camera(globalGameData.view.domContainer.clientWidth, globalGameData.view.domContainer.clientHeight, globalGameData.config.camera);
+    sessionData.eventManager.registerInbox('Camera', 'scaleWorld');
     sessionData.player = createPlayer(0, 0, globalGameData.collisionManager, sessionData.eventManager, globalGameData.view.objectsSpriteContainer, globalGameData.config);
     sessionData.sceneManager = new SceneManager();
 
@@ -1002,7 +1005,7 @@ class MainScene {
         placePlayerInScene(this.sessionData.player, this.playerSpawnPoint.x, this.playerSpawnPoint.y, this.globalGameData.collisionManager);
         this.gridStore.shiftCenterToPixel(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
         this.sessionData.camera.removeBounds().centerOn(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.sessionData.eventManager);
         populateChunks(this.gridStore.chunks, this.gridStore, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config);
 
         //Включаем освещение
@@ -1019,6 +1022,8 @@ class MainScene {
     }
 
     update(ticker) {
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.sessionData.eventManager);
+
         //Обновляем модель
         this.sessionData.calendar.addMs(ticker.deltaMS);
         updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
@@ -1028,7 +1033,7 @@ class MainScene {
 
         //Подгружаем и выгружаем часть карты при необходимости
         if(this.gridStore.checkDistanceToBorder(this.sessionData.player.x, this.sessionData.player.y, this.globalGameData.config.mainScene.grid.loadDistanceInChunk)) {
-            recenterWorldOnPixel(this.sessionData.player.x, this.sessionData.player.y, this.sessionData.player, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.globalGameData.view.gameObjects, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.config);
+            recenterWorldOnPixel(this.sessionData.player.x, this.sessionData.player.y, this.sessionData.player, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.sessionData.eventManager, this.globalGameData.view.gameObjects, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.config);
             repaintMinimap(this.minimap, this.globalGameData.allPools, this.gridStore, this.sizeUnitsConverter);
         }
 
@@ -1036,7 +1041,6 @@ class MainScene {
         this.globalGameData.collisionManager.handleCollisions();
 
         //Обновляем внешний вид игровых объектов
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects);
         updatePlayerView(this.sessionData.player, this.sessionData.camera, ticker);
         updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.sessionData.camera, this.globalGameData.config, ticker);
         updateAllExplosionsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.sessionData.camera, ticker);
@@ -1118,7 +1122,7 @@ class TombScene {
             .setBounds(0, 0, this.mapWidthInPixel, this.mapHeightInPixel)
             .centerOn(spawnX, spawnY);
 
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.sessionData.eventManager);
 
         for(let chunk of this.gridStore.chunks) {
             initChunkTileContainer(chunk, this.gridStore, this.globalGameData.view.allTileSpritesContainer);
@@ -1148,6 +1152,8 @@ class TombScene {
     }
 
     update(ticker) {
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.sessionData.eventManager);
+
         this.sessionData.calendar.addMs(ticker.deltaMS);
 
         updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
@@ -1155,7 +1161,6 @@ class TombScene {
 
         this.globalGameData.collisionManager.handleCollisions();
 
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects);
         updatePlayerView(this.sessionData.player, this.sessionData.camera, ticker);
         updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.sessionData.camera, this.globalGameData.config, ticker);
         updateAllExplosionsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.sessionData.camera, ticker);

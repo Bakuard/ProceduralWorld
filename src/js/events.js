@@ -9,7 +9,6 @@ export const InputEvents = Object.freeze({
     PointerDown: 'PointerDown',
     PointerUp: 'PointerUp',
     PointerMove: 'PointerMove',
-    Wheel: 'Wheel',
     Resize: 'Resize'
 });
 
@@ -40,12 +39,9 @@ export class EventManager {
         }
     }
 
-    pushEvent(eventName, event, ...inboxNames) {
+    pushEvent(eventName, event) {
         const inputBoxes = (this.eventToInputBoxes[eventName] ??= {});
-        if(inboxNames.length === 0) inboxNames = Object.keys(inputBoxes);
-        inboxNames.forEach(eventBoxName => {
-            if(Object.hasOwn(inputBoxes, eventBoxName)) inputBoxes[eventBoxName] = event
-        });
+        Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = event);
     }
 
     hasEvent(eventBoxName, eventName) {
