@@ -19,6 +19,10 @@ uniform int uDayPhase;
 uniform sampler2D uLightPointTexture;
 uniform float uLocalLightStrength;
 
+uniform highp vec4 uInputSize;
+uniform highp vec4 uOutputFrame;
+uniform highp vec4 uOutputTexture;
+
 vec4 nightColor(vec4 color) {
     vec3 nightColor = color.rgb * NIGHT_TINT;
     return vec4(nightColor / (2.3 + nightColor), color.a);
@@ -39,7 +43,8 @@ vec4 changeColor(vec4 originalColor, vec4 targetColor, float intensity) {
 }
 
 vec4 applyLocalLight(vec4 globalLight, vec4 originalColor, float localLightStrength) {
-	vec4 localLight = texture(uLightPointTexture, vTextureCoord);
+	vec2 screenUv = (vTextureCoord * uInputSize.xy + uOutputFrame.xy) / uOutputTexture.xy;
+	vec4 localLight = texture(uLightPointTexture, screenUv);
 	vec3 localLightSrc = localLight.rgb / max(localLight.a, 0.001);
 	float localLightBrightness = max(localLightSrc.r, max(localLightSrc.g, localLightSrc.b));
 	vec3 localLightNormalized = localLightSrc / max(localLightBrightness, 0.001);

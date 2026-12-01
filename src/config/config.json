@@ -4,7 +4,7 @@
     "afternoonPhaseTransitionFraction": 0.2,
     "eveningPhaseTransitionFraction": 0.4,
     "nightPhaseTransitionFraction": 0.2,
-    "hourInSec": 5,
+    "hourInSec": 10,
     "morningInHour": 4,
     "afternoonInHour": 8,
     "eveningInHour": 4,
@@ -126,7 +126,10 @@
     "deadZoneLeftIndent": 0.4,
     "deadZoneRightIndent": 0.4,
     "deadZoneTopIndent": 0.4,
-    "deadZoneBottomIndent": 0.4
+    "deadZoneBottomIndent": 0.4,
+    "minScale": 1,
+    "maxScale": 1.5,
+    "defaultScale": 1
   },
   "minimap": {
     "minScale": 0.3,
