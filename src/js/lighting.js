@@ -107,10 +107,17 @@ export class LightManager {
         if(lightPointSprite) lightPointSprite.removeFromParent();
     }
 
-    setLightPointPosition(lightPointSprite, x, y, camera) {
-        const spriteX = camera.toViewportPixelX(x);
-        const spriteY = camera.toViewportPixelY(y);
+    setLightPointPosition(lightPointSprite, x, y, border) {
+        const spriteX = border.localPixelXFromGlobalPixelX(x);
+        const spriteY = border.localPixelYFromGlobalPixelY(y);
         lightPointSprite.position.set(spriteX, spriteY);
+    }
+
+    updateLightPointContainerTransform(camera, border) {
+        const containerX = camera.toViewportPixelX(border.pixelLeft);
+        const containerY = camera.toViewportPixelY(border.pixelTop);
+        this.lightPointContainer.position.set(containerX, containerY);
+        this.lightPointContainer.scale.set(camera.getScale());
     }
 
     resizePointLightingTexture(viewportWidth, viewportHeight) {
@@ -118,6 +125,7 @@ export class LightManager {
         this.viewportHeight = viewportHeight;
         this.lightPointTexture.resize(viewportWidth, viewportHeight, this.resolution);
     }
+
 
     updateAmbientLighting(calendar, renderer) {
         this.#updateGlobalLightShader(calendar);

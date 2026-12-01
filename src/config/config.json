@@ -127,8 +127,9 @@
     "deadZoneRightIndent": 0.4,
     "deadZoneTopIndent": 0.4,
     "deadZoneBottomIndent": 0.4,
-    "minScale": 0.5,
-    "maxScale": 2
+    "minScale": 1,
+    "maxScale": 1.5,
+    "defaultScale": 1
   },
   "minimap": {
     "minScale": 0.3,

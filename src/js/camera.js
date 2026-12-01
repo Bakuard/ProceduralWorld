@@ -16,7 +16,7 @@ export class Camera {
         this.deadZoneBottom = 0;
         this.minScale = cameraConfig.minScale;
         this.maxScale = cameraConfig.maxScale;
-        this.currentScale = 1;
+        this.currentScale = cameraConfig.defaultScale;
         this.bounds = null;
 
         this.resize(viewportWidth, viewportHeight);
@@ -82,10 +82,14 @@ export class Camera {
         return this;
     }
 
-    scale(newScale) {
+    scaleTo(newScale) {
         this.currentScale = Math.clamp(newScale, this.minScale, this.maxScale);
         this.resize(this.viewportWidth, this.viewportHeight);
         return this;
+    }
+
+    scaleBy(scaleDelta) {
+        return this.scaleTo(this.currentScale + scaleDelta);
     }
 
     getScale() {

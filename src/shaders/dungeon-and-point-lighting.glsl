@@ -10,8 +10,13 @@ uniform sampler2D uTexture;
 uniform sampler2D uLightPointTexture;
 uniform float uLocalLightStrength;
 
+uniform highp vec4 uInputSize;
+uniform highp vec4 uOutputFrame;
+uniform highp vec4 uOutputTexture;
+
 vec4 applyLocalLight(vec4 globalLight, vec4 originalColor, float localLightStrength) {
-    vec4 localLight = texture(uLightPointTexture, vTextureCoord);
+    vec2 screenUv = (vTextureCoord * uInputSize.xy + uOutputFrame.xy) / uOutputTexture.xy;
+    vec4 localLight = texture(uLightPointTexture, screenUv);
     vec3 localLightSrc = localLight.rgb / max(localLight.a, 0.001);
     float localLightBrightness = max(localLightSrc.r, max(localLightSrc.g, localLightSrc.b));
     vec3 localLightNormalized = localLightSrc / max(localLightBrightness, 0.001);
