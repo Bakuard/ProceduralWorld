@@ -10,6 +10,7 @@ export default defineConfig({
                 { src: 'img', dest: '' },
                 { src: 'shaders',  dest: '' },
                 { src: 'config',  dest: '' },
+                { src: 'sounds',  dest: '' }
             ]
         })
     ],
