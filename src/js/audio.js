@@ -7,7 +7,7 @@ export class AudioManager {
 
     async loadAllAudioFor(audioConfig) {
         audioConfig = structuredClone(audioConfig);
-        await Promise.all(audioConfig.map(singleAudioConf => this.#loadAudio(singleAudioConf)));
+        await Promise.all(Object.values(audioConfig).map(singleAudioConf => this.#loadAudio(singleAudioConf)));
     }
 
     play(key) {
@@ -63,11 +63,12 @@ export class AudioManager {
     }
 
     stop(voice) {
-        if(!voice) return;
-        const audioData = this.#getAudioDataByKey(voice.key);
+        const audioData = this.#getAudioDataByVoice(voice);
+        if(!audioData) return;
 
         audioData.audio.stop(voice.id);
         audioData.voices.delete(voice.id);
+        audioData.pausedVoices.delete(voice.id);
     }
 
     stopWithFade(voice, fadeInMs) {
@@ -75,6 +76,7 @@ export class AudioManager {
         if(!audioData) return;
 
         audioData.voices.delete(voice.id);
+        audioData.pausedVoices.delete(voice.id);
 
         const audio = audioData.audio;
         const currentVolume = audio.volume(voice.id);
@@ -101,14 +103,32 @@ export class AudioManager {
 
     stopAllFor(key) {
         const audioData = this.#getAudioDataByKey(key);
-        audioData.audio.stop();
-        audioData.voices.clear();
+        this.#stopAllForAudioData(audioData);
     }
 
     stopAll() {
         for(const audioData of Object.values(this.loadedAudio)) {
-            audioData.audio.stop();
-            audioData.voices.clear();
+            this.#stopAllForAudioData(audioData);
+        }
+    }
+
+    pauseAll() {
+        for(const audioData of Object.values(this.loadedAudio)) {
+            for(const voiceId of audioData.voices.keys()) {
+                if(audioData.audio.playing(voiceId)) {
+                    audioData.audio.pause(voiceId);
+                    audioData.pausedVoices.add(voiceId);
+                }
+            }
+        }
+    }
+
+    resumeAll() {
+        for(const audioData of Object.values(this.loadedAudio)) {
+            for(const voiceId of audioData.pausedVoices) {
+                audioData.audio.play(voiceId);
+            }
+            audioData.pausedVoices.clear();
         }
     }
 
@@ -142,14 +162,23 @@ export class AudioManager {
             audio.load();
         });
 
-        const audioData = { audio, config, voices: new Map() };
+        const audioData = { audio, config, voices: new Map(), pausedVoices: new Set() };
         this.loadedAudio[config.key] = audioData;
 
         audio.on('end', id => {
-            if (!audio.loop(id)) audioData.voices.delete(id);
+            if (!audio.loop(id)) {
+                audioData.voices.delete(id);
+                audioData.pausedVoices.delete(id);
+            }
         });
-        audio.on('stop', id => audioData.voices.delete(id));
-        audio.on('playerror', id => audioData.voices.delete(id));
+        audio.on('stop', id => {
+            audioData.voices.delete(id);
+            audioData.pausedVoices.delete(id);
+        });
+        audio.on('playerror', id => {
+            audioData.voices.delete(id);
+            audioData.pausedVoices.delete(id);
+        });
     }
 
     #getAudioDataByKey(key) {
@@ -169,5 +198,11 @@ export class AudioManager {
         const spatialConfig = audioData.config['3d'];
         if(!spatialConfig) throw new Error(`Audio is not configured for 3D: ${audioData.config.key}`);
         return spatialConfig;
+    }
+
+    #stopAllForAudioData(audioData) {
+        audioData.audio.stop();
+        audioData.voices.clear();
+        audioData.pausedVoices.clear();
     }
 }

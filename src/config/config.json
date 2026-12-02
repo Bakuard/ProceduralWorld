@@ -12,38 +12,38 @@
     "startPhase": "afternoon",
     "startPhaseProgress": 0
   },
-  "audio": [
-    {
+  "audio": {
+    "stepOnGrass": {
       "key": "stepOnGrass",
       "filePath": "sounds/step-on-grass.mp3",
-      "volume": 0.5,
+      "volume": 1,
       "loop": true,
       "concurrency": {
         "maxInstances": 1,
         "onLimit": "reject"
       }
     },
-    {
+    "stepOnSand": {
       "key": "stepOnSand",
       "filePath": "sounds/step-on-sand.mp3",
-      "volume": 0.5,
+      "volume": 1,
       "loop": true,
       "concurrency": {
         "maxInstances": 1,
         "onLimit": "reject"
       }
     },
-    {
+    "stepOnStone": {
       "key": "stepOnStone",
       "filePath": "sounds/step-on-stone.mp3",
-      "volume": 0.5,
+      "volume": 1,
       "loop": true,
       "concurrency": {
         "maxInstances": 1,
         "onLimit": "reject"
       }
     },
-    {
+    "fireballShoot": {
       "key": "fireballShoot",
       "filePath": "sounds/fireball-shoot.mp3",
       "volume": 1,
@@ -53,7 +53,7 @@
         "onLimit": "replaceOldest"
       }
     },
-    {
+    "fireballExplosion": {
       "key": "fireballExplosion",
       "filePath": "sounds/fireball-explosion.mp3",
       "volume": 1,
@@ -63,10 +63,10 @@
         "onLimit": "replaceOldest"
       },
       "3d": {
-        "maxDistanceInPixel": 300
+        "maxDistanceInPixel": 700
       }
     },
-    {
+    "dungeonAmbient": {
       "key": "dungeonAmbient",
       "filePath": "sounds/dungeon-ambient.mp3",
       "volume": 1,
@@ -76,7 +76,7 @@
         "onLimit": "reject"
       }
     },
-    {
+    "surf": {
       "key": "surf",
       "filePath": "sounds/surf.mp3",
       "volume": 1,
@@ -89,20 +89,20 @@
         "maxDistanceInPixel": 300
       }
     },
-    {
+    "slimeJump": {
       "key": "slimeJump",
       "filePath": "sounds/slime-jump.mp3",
-      "volume": 1,
+      "volume": 0.5,
       "loop": false,
       "concurrency": {
         "maxInstances": 5,
         "onLimit": "replaceOldest"
       },
       "3d": {
-        "maxDistanceInPixel": 300
+        "maxDistanceInPixel": 600
       }
     }
-  ],
+  },
   "mainScene": {
     "sizeUnitsConverter": {
       "tileWidth": 64,
