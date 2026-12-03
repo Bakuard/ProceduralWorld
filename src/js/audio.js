@@ -1,52 +1,42 @@
 import { Howl, Howler } from 'howler';
 
+const onLimitPolicies = Object.freeze({
+    reject: 'reject',
+    replaceOldest: 'replaceOldest',
+    replaceQuietest: 'replaceQuietest'
+});
+
 export class AudioManager {
     constructor() {
         this.loadedAudio = {};
+        this.masterLimiter = null;
     }
 
     async loadAllAudioFor(audioConfig) {
         audioConfig = structuredClone(audioConfig);
         await Promise.all(Object.values(audioConfig).map(singleAudioConf => this.#loadAudio(singleAudioConf)));
+        this.#connectMasterLimiter();
     }
 
     play(key) {
         const audioData = this.#getAudioDataByKey(key);
-
-        const maxInstances = audioData.config.concurrency?.maxInstances ?? Infinity;
-        const onLimit = audioData.config.concurrency?.onLimit ?? 'reject';
-
-        if(audioData.voices.size >= maxInstances && onLimit === 'replaceOldest') {
-            const oldestVoice = audioData.voices.values().next().value;
-            this.stop(oldestVoice);
-        }
-        if(audioData.voices.size < maxInstances) {
-            const voiceId = audioData.audio.play();
-            const voice = { id: voiceId, key };
-            audioData.voices.set(voiceId, voice);
-            return voice;
-        }
+        return this.#play(audioData);
     }
 
     playAs3D(key, pixelX, pixelY) {
         const audioData = this.#getAudioDataByKey(key);
         const spatialConfig = this.#getSpatialConfig(audioData);
+        const pos = [pixelX, -pixelY, -spatialConfig.refDistance];
 
         if(!audioData.audio.loop()) {
-            const listenerPos = Howler.pos();
-            if(Array.isArray(listenerPos)) {
-                const dx = pixelX - listenerPos[0];
-                const dy = -pixelY - listenerPos[1];
-                const dz = -spatialConfig.refDistance - listenerPos[2];
-                const maxDistance = spatialConfig.maxDistanceInPixel;
-                if(dx * dx + dy * dy + dz * dz >= maxDistance * maxDistance) return;
-            }
+            const distance = this.#calculateDistanceToListener(pos);
+            if(distance !== null && distance >= spatialConfig.maxDistanceInPixel) return;
         }
 
-        const voice = this.play(key);
+        const voice = this.#play(audioData, pos);
         if(!voice) return;
 
-        audioData.audio.pos(pixelX, -pixelY, -spatialConfig.refDistance, voice.id);
+        audioData.audio.pos(pos[0], pos[1], pos[2], voice.id);
         return voice;
     }
 
@@ -139,11 +129,13 @@ export class AudioManager {
 
 
     async #loadAudio(config) {
+        this.#validateConfig(config);
+
         const audio = await new Promise((resolve, reject) => {
             const howlConfig = {
                 src: [config.filePath],
                 preload: false,
-                pool: config.concurrency?.maxInstances,
+                pool: config.concurrency.maxInstances,
                 loop: config.loop,
                 volume: config.volume
             };
@@ -162,7 +154,7 @@ export class AudioManager {
             audio.load();
         });
 
-        const audioData = { audio, config, voices: new Map(), pausedVoices: new Set() };
+        const audioData = { audio, config, voices: new Map(), pausedVoices: new Set(), lastPlayTimestamp: -Infinity };
         this.loadedAudio[config.key] = audioData;
 
         audio.on('end', id => {
@@ -180,6 +172,77 @@ export class AudioManager {
             audioData.pausedVoices.delete(id);
         });
     }
+
+    #play(audioData, newPos = null) {
+        if(this.#isOnCooldown(audioData)) return;
+
+        const { maxInstances, onLimit } = audioData.config.concurrency;
+
+        if(audioData.voices.size >= maxInstances) this.#resolveConcurrencyLimit(audioData, onLimit, newPos);
+        if(audioData.voices.size < maxInstances) {
+            const voiceId = audioData.audio.play();
+            this.#applyPitchJitter(audioData, voiceId);
+            const voice = { id: voiceId, key: audioData.config.key };
+            audioData.voices.set(voiceId, voice);
+            audioData.lastPlayTimestamp = performance.now();
+            return voice;
+        }
+    }
+
+    #resolveConcurrencyLimit(audioData, onLimit, newPos) {
+        if(onLimit === onLimitPolicies.replaceOldest) {
+            const oldestVoice = audioData.voices.values().next().value;
+            this.stop(oldestVoice);
+        } else if(onLimit === onLimitPolicies.replaceQuietest) {
+            const newLoudness = this.#estimateLoudness(audioData, audioData.config.volume, newPos);
+            let quietestVoice = null;
+            let quietestLoudness = Infinity;
+
+            for(const voice of audioData.voices.values()) {
+                const voiceVolume = audioData.audio.volume(voice.id);
+                const voicePos = this.#getVoicePosition(audioData, voice.id);
+                const voiceLoudness = this.#estimateLoudness(audioData, voiceVolume, voicePos);
+                if(voiceLoudness < quietestLoudness) {
+                    quietestLoudness = voiceLoudness;
+                    quietestVoice = voice;
+                }
+            }
+
+            if(quietestVoice && newLoudness >= quietestLoudness) this.stop(quietestVoice);
+        }
+    }
+
+    #getVoicePosition(audioData, voiceId) {
+        const pos = audioData.audio.pos(null, null, null, voiceId);
+        return Array.isArray(pos) ? pos : null;
+    }
+
+    #calculateDistanceToListener(pos) {
+        const listenerPos = Howler.pos();
+        if(!Array.isArray(listenerPos) || !pos) return null;
+
+        const dx = pos[0] - listenerPos[0];
+        const dy = pos[1] - listenerPos[1];
+        const dz = pos[2] - listenerPos[2];
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    #estimateLoudness(audioData, volume, pos) {
+        if(!pos) return volume;
+
+        const distance = this.#calculateDistanceToListener(pos);
+        if(distance === null) return volume;
+
+        const spatialConfig = this.#getSpatialConfig(audioData);
+        const refDistance = spatialConfig.refDistance;
+        const maxDistance = spatialConfig.maxDistanceInPixel;
+        if(distance <= refDistance) return volume;
+        if(distance >= maxDistance) return 0;
+
+        const attenuation = 1 - (distance - refDistance) / (maxDistance - refDistance);
+        return volume * attenuation;
+    }
+
 
     #getAudioDataByKey(key) {
         const audioData = this.loadedAudio[key];
@@ -200,9 +263,58 @@ export class AudioManager {
         return spatialConfig;
     }
 
+
     #stopAllForAudioData(audioData) {
         audioData.audio.stop();
         audioData.voices.clear();
         audioData.pausedVoices.clear();
+    }
+
+    #isOnCooldown(audioData) {
+        return performance.now() < audioData.lastPlayTimestamp + audioData.config.concurrency.cooldownInMs;
+    }
+
+    #applyPitchJitter(audioData, voiceId) {
+        const pitchJitter = audioData.config.pitchJitter;
+        if(pitchJitter <= 0) return;
+
+        const offset = (Math.random() * 2 - 1) * pitchJitter;
+        const rate = Math.max(0.5, Math.min(4, 1 + offset));
+        audioData.audio.rate(rate, voiceId);
+    }
+
+    #validateConfig(config) {
+        if(config == null) throw new Error('Audio config is required');
+        if(config.key == null) throw new Error('Audio config "key" is required');
+        if(config.filePath == null) throw new Error(`Audio config "${config.key}": "filePath" is required`);
+        if(config.volume == null) throw new Error(`Audio config "${config.key}": "volume" is required`);
+        if(config.loop == null) throw new Error(`Audio config "${config.key}": "loop" is required`);
+        if(config.pitchJitter == null) throw new Error(`Audio config "${config.key}": "pitchJitter" is required`);
+        if(config.concurrency == null) throw new Error(`Audio config "${config.key}": "concurrency" is required`);
+        if(config.concurrency.maxInstances == null) throw new Error(`Audio config "${config.key}": "concurrency.maxInstances" is required`);
+        if(config.concurrency.onLimit == null) throw new Error(`Audio config "${config.key}": "concurrency.onLimit" is required`);
+        if(config.concurrency.cooldownInMs == null) throw new Error(`Audio config "${config.key}": "concurrency.cooldownInMs" is required`);
+        if(config['3d'] != null && config['3d'].maxDistanceInPixel == null) throw new Error(`Audio config "${config.key}": "3d.maxDistanceInPixel" is required`);
+    }
+
+
+    #createMasterLimiter() {
+        const limiter = Howler.ctx.createDynamicsCompressor();
+        limiter.threshold.value = -3;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.15;
+        return limiter;
+    }
+
+    #connectMasterLimiter() {
+        if(!Howler.ctx || !Howler.masterGain) return;
+        if(this.masterLimiter && this.masterLimiter.context === Howler.ctx) return;
+
+        this.masterLimiter = this.#createMasterLimiter();
+        Howler.masterGain.disconnect();
+        Howler.masterGain.connect(this.masterLimiter);
+        this.masterLimiter.connect(Howler.ctx.destination);
     }
 }

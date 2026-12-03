@@ -544,14 +544,9 @@ function moveSlime(slime, gridStore, collisionManager, deltaMS) {
     collisionManager.setPosition(slime.body, slime.x, slime.y);
 }
 
-function updateSlimeJumpSound(slime, audioManager, config) {
-    const isJumpingNow = (slime.state === slimeStates.roam || slime.state === slimeStates.chase)
-        && Math.inRange(slime.sprite.currentFrame, 6, 8);
-
-    if(isJumpingNow && !slime.isJumping) {
-        audioManager.playAs3D(config.audio.slimeJump.key, slime.x, slime.y);
-    }
-    slime.isJumping = isJumpingNow;
+function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
+    if(isJumping && !slime.isJumping) audioManager.playAs3D(config.audio.slimeJump.key, slime.x, slime.y);
+    slime.isJumping = isJumping;
 }
 
 function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, player, audioManager, config, deltaMS) {
@@ -561,6 +556,7 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
             return;
         }
 
+        let isJumping = false;
         if(slime.state === slimeStates.idle) {
             slime.idleDurationInMS -= deltaMS;
             if(slime.idleDurationInMS <= 0) {
@@ -569,11 +565,9 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
                 setAnimation(slime, 'slime_run');
             }
         } else if(slime.state === slimeStates.roam) {
-            if(Math.inRange(slime.sprite.currentFrame, 6, 8)) {
-                moveSlime(slime, gridStore, collisionManager, deltaMS);
-            } else {
-                choseNextRandomAimIfNeeded(slime, gridStore.border, config);
-            }
+            isJumping = Math.inRange(slime.sprite.currentFrame, 6, 8);
+            if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
+            else choseNextRandomAimIfNeeded(slime, gridStore.border, config);
 
             slime.roamingDurationInMS -= deltaMS;
             if(slime.roamingDurationInMS <= 0) {
@@ -582,14 +576,15 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
                 setAnimation(slime, 'slime_idle');
             }
         } else if(slime.state === slimeStates.chase) {
-            if(Math.inRange(slime.sprite.currentFrame, 6, 8)) moveSlime(slime, gridStore, collisionManager, deltaMS);
+            isJumping = Math.inRange(slime.sprite.currentFrame, 6, 8);
+            if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
             else if(isSlimeNearAim(slime)) slime.state = slimeStates.attack;
         } else if(slime.state === slimeStates.attack) {
             if(slime.attackTimer.tick(deltaMS)) damagePlayer(player, slime.damage);
             else if(!isSlimeNearAim(slime)) slime.state = slimeStates.chase;
         }
 
-        updateSlimeJumpSound(slime, audioManager, config);
+        updateSlimeJumpSound(slime, isJumping, audioManager, config);
     });
 }
 

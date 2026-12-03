@@ -18,9 +18,11 @@
       "filePath": "sounds/step-on-grass.mp3",
       "volume": 1,
       "loop": true,
+      "pitchJitter": 0.1,
       "concurrency": {
         "maxInstances": 1,
-        "onLimit": "reject"
+        "onLimit": "reject",
+        "cooldownInMs": 0
       }
     },
     "stepOnSand": {
@@ -28,9 +30,11 @@
       "filePath": "sounds/step-on-sand.mp3",
       "volume": 1,
       "loop": true,
+      "pitchJitter": 0.1,
       "concurrency": {
         "maxInstances": 1,
-        "onLimit": "reject"
+        "onLimit": "reject",
+        "cooldownInMs": 0
       }
     },
     "stepOnStone": {
@@ -38,9 +42,11 @@
       "filePath": "sounds/step-on-stone.mp3",
       "volume": 1,
       "loop": true,
+      "pitchJitter": 0.1,
       "concurrency": {
         "maxInstances": 1,
-        "onLimit": "reject"
+        "onLimit": "reject",
+        "cooldownInMs": 0
       }
     },
     "fireballShoot": {
@@ -48,9 +54,11 @@
       "filePath": "sounds/fireball-shoot.mp3",
       "volume": 1,
       "loop": false,
+      "pitchJitter": 0.08,
       "concurrency": {
         "maxInstances": 5,
-        "onLimit": "replaceOldest"
+        "onLimit": "replaceOldest",
+        "cooldownInMs": 20
       }
     },
     "fireballExplosion": {
@@ -58,9 +66,11 @@
       "filePath": "sounds/fireball-explosion.mp3",
       "volume": 1,
       "loop": false,
+      "pitchJitter": 0.1,
       "concurrency": {
         "maxInstances": 5,
-        "onLimit": "replaceOldest"
+        "onLimit": "replaceQuietest",
+        "cooldownInMs": 20
       },
       "3d": {
         "maxDistanceInPixel": 700
@@ -71,9 +81,11 @@
       "filePath": "sounds/dungeon-ambient.mp3",
       "volume": 1,
       "loop": true,
+      "pitchJitter": 0,
       "concurrency": {
         "maxInstances": 1,
-        "onLimit": "reject"
+        "onLimit": "reject",
+        "cooldownInMs": 0
       }
     },
     "surf": {
@@ -81,12 +93,14 @@
       "filePath": "sounds/surf.mp3",
       "volume": 1,
       "loop": true,
+      "pitchJitter": 0.08,
       "concurrency": {
         "maxInstances": 1,
-        "onLimit": "reject"
+        "onLimit": "reject",
+        "cooldownInMs": 0
       },
       "3d": {
-        "maxDistanceInPixel": 300
+        "maxDistanceInPixel": 600
       }
     },
     "slimeJump": {
@@ -94,12 +108,14 @@
       "filePath": "sounds/slime-jump.mp3",
       "volume": 0.5,
       "loop": false,
+      "pitchJitter": 0.1,
       "concurrency": {
         "maxInstances": 5,
-        "onLimit": "replaceOldest"
+        "onLimit": "replaceQuietest",
+        "cooldownInMs": 40
       },
       "3d": {
-        "maxDistanceInPixel": 600
+        "maxDistanceInPixel": 700
       }
     }
   },
