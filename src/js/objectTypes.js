@@ -1,5 +1,5 @@
 export const objectTypes = Object.freeze({
-    waterTile: 'water',
+    seaTile: 'sea',
     sandTile: 'sand',
     grassTile: 'grass',
     rockFloorTile: 'rockFloor',

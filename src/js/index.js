@@ -773,7 +773,7 @@ function repaintMinimap(minimap, allPools, border, sizeUnitsConverter) {
     minimap.staticObjects.clear();
 
     drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.sandTile, 0xFFFF00);
-    drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.waterTile, 0x000080);
+    drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.seaTile, 0x000080);
     drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.grassTile, 0x41980A);
     drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.rockFloorTile, 0x4C3732);
 
@@ -891,7 +891,7 @@ function updateHUD(uiManager, player) {
 
 
 async function loadTextures() {
-    await Assets.load({ alias: objectTypes.waterTile, src: 'img/water_tile.jpg' });
+    await Assets.load({ alias: objectTypes.seaTile, src: 'img/sea_tile.jpg' });
     await Assets.load({ alias: objectTypes.sandTile, src: 'img/sand_tile.jpg' });
     await Assets.load({ alias: objectTypes.grassTile, src: 'img/grass_tile.jpg' });
     await Assets.load({ alias: objectTypes.rockFloorTile, src: 'img/rock_tile.png' });

@@ -155,7 +155,7 @@
     "distanceBetweenTreesInTile": 2,
     "treeJitter": 0.7,
     "terrainHeights": {
-      "waterMax": 0.45,
+      "seaMax": 0.45,
       "sandMax": 0.48,
       "grassMax": 0.82
     },
