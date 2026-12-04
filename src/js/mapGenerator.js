@@ -8,7 +8,7 @@ export class MapGenerator {
         this.frequencyMod = mapGeneratorConfig.frequencyMod;
         this.distanceBetweenTreesInTile = mapGeneratorConfig.distanceBetweenTreesInTile;
         this.treeJitter = mapGeneratorConfig.treeJitter;
-        this.waterMaxHeight = mapGeneratorConfig.terrainHeights.waterMax;
+        this.seaMaxHeight = mapGeneratorConfig.terrainHeights.seaMax;
         this.sandMaxHeight = mapGeneratorConfig.terrainHeights.sandMax;
         this.grassMaxHeight = mapGeneratorConfig.terrainHeights.grassMax;
         this.treeMinHeight = mapGeneratorConfig.trees.minHeight;
@@ -88,8 +88,8 @@ function generateHeight(mapGenerator, tileX, tileY) {
 }
 
 function generateTileType(mapGenerator, height) {
-    if(height < mapGenerator.waterMaxHeight)
-        return objectTypes.waterTile;
+    if(height < mapGenerator.seaMaxHeight)
+        return objectTypes.seaTile;
     else if(height < mapGenerator.sandMaxHeight)
         return objectTypes.sandTile;
     else if(height < mapGenerator.grassMaxHeight)

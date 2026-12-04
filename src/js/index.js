@@ -17,6 +17,7 @@ import {NoiseGenerator} from "./noise";
 import './util.js';
 import {TiledParser} from "./tiledParser";
 import {SceneManager} from "./scenes";
+import {AudioManager} from "./audio";
 
 let globalGameData = {
     config: {},
@@ -53,6 +54,12 @@ const slimeStates = Object.freeze({
     roam: 'roam',
     chase: 'chase',
     attack: 'attack'
+});
+
+const tileLayers = Object.freeze({
+    ground: 'ground',
+    wall: 'wall',
+    wallDecor: 'wallDecor'
 });
 
 
@@ -113,9 +120,9 @@ function debugDrawAllPhysicsBodies(debugPhysicsGraphics, collisionManager, borde
     });
 }
 
-function handleFireballAndSlimeCollision(fireball, slime, allPools, gridStore, objectsSpriteContainer, lightManager, collisionManager, config) {
+function handleFireballAndSlimeCollision(fireball, slime, allPools, gridStore, objectsSpriteContainer, lightManager, collisionManager, audioManager, config) {
     removeGameObj(fireball, allPools, lightManager, collisionManager);
-    createExplosion(fireball.x, fireball.y, allPools, gridStore.border, objectsSpriteContainer, lightManager, collisionManager, config);
+    createExplosion(fireball.x, fireball.y, allPools, gridStore.getBorder(), objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
 
     if(fireball.owner) {
         slime.currentHealth -= fireball.damage;
@@ -174,6 +181,7 @@ function placePlayerInScene(player, pixelX, pixelY, collisionManager) {
     collisionManager.setPosition(player.body, pixelX, pixelY);
     collisionManager.registerBody(player.body, objectTypes.player);
     setAnimation(player, 'idle');
+    player.stepSound = null;
 }
 
 function destroyPlayer(player, collisionManager) {
@@ -211,11 +219,9 @@ function adjustPlayerVelocityByTiles(player, gridStore, config) {
     const nextX = player.x + player.velocity.x;
     const nextY = player.y + player.velocity.y;
 
-    const leftFootWall = gridStore.getTileByPixel(nextX - halfWidth, nextY, objectTypes.tombWallTile);
-    const rightFootWall = gridStore.getTileByPixel(nextX + halfWidth, nextY, objectTypes.tombWallTile);
-    if(leftFootWall || rightFootWall) {
-        player.velocity.set(0, 0);
-    }
+    const leftFootWall = gridStore.getTileByPixel(nextX - halfWidth, nextY, tileLayers.wall);
+    const rightFootWall = gridStore.getTileByPixel(nextX + halfWidth, nextY, tileLayers.wall);
+    if(leftFootWall || rightFootWall) player.velocity.set(0, 0);
 }
 
 function consumeEnergyWhileMoving(player, config, deltaMS) {
@@ -248,12 +254,13 @@ function consumeEnergyWhileAttack(player, config) {
     return true;
 }
 
-function playerAttack(player, eventManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, collisionManager, config) {
+function playerAttack(player, eventManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, collisionManager, audioManager, config) {
     const pointerTap = eventManager.pullEvent('Player', InputEvents.PointerTap);
     if(pointerTap && player.fireTimer.checkThenReset(calendar.getTotalMs()) && consumeEnergyWhileAttack(player, config)) {
         const aimX = camera.toGlobalPixelX(pointerTap.global.x);
         const aimY = camera.toGlobalPixelY(pointerTap.global.y);
         createFireball(player.x, player.y - player.sprite.height / 2, aimX, aimY, config.fireball.lifeTimeInMillis, config.fireball.speed, config.fireball.damage, player, allPools, objectsSpriteContainer, lightManager, collisionManager, config);
+        audioManager.play(config.audio.fireballShoot.key);
     }
 }
 
@@ -277,11 +284,35 @@ function damagePlayer(player, damage) {
     player.energy.currentEnergy = Math.max(0, player.energy.currentEnergy - damage);
 }
 
-function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, config, deltaMS) {
+function updatePlayerMoveSounds(player, gridStore, audioManager, config) {
+    audioManager.setListenerPosition(player.x, player.y);
+
+    if(player.velocity.isZero()) {
+        audioManager.stop(player.stepSound);
+        player.stepSound = null;
+        return;
+    }
+
+    const groundTile = gridStore.getTileByPixel(player.x, player.y, tileLayers.ground);
+
+    let audioKey = null;
+    if(groundTile?.type === objectTypes.grassTile) audioKey = config.audio.stepOnGrass.key;
+    else if(groundTile?.type === objectTypes.sandTile) audioKey = config.audio.stepOnSand.key;
+    else if(groundTile?.type === objectTypes.rockFloorTile || groundTile?.type === objectTypes.tombFloorTile) audioKey = config.audio.stepOnStone.key;
+
+    if(player.stepSound?.key == audioKey) return;
+
+    audioManager.stop(player.stepSound);
+    player.stepSound = null;
+    if(audioKey) player.stepSound = audioManager.play(audioKey);
+}
+
+function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, audioManager, config, deltaMS) {
     calculatePlayerVelocity(player, eventManager, deltaMS);
     adjustPlayerVelocityByTiles(player, gridStore, config);
     applyPlayerMovement(player, collisionManager, config, deltaMS);
-    playerAttack(player, eventManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, collisionManager, config);
+    updatePlayerMoveSounds(player, gridStore, audioManager, config);
+    playerAttack(player, eventManager, calendar, camera, allPools, objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
     recoverEnergy(player, config, deltaMS);
 }
 
@@ -306,7 +337,7 @@ function createExplosionSprite(config) {
     return explosionSprite;
 }
 
-function createExplosion(globalPixelX, globalPixelY, allPools, border, objectsSpriteContainer, lightManager, collisionManager, config) {
+function createExplosion(globalPixelX, globalPixelY, allPools, border, objectsSpriteContainer, lightManager, collisionManager, audioManager, config) {
     const explosion = allPools[objectTypes.explosion].acquire(() => (
         {
             type: objectTypes.explosion,
@@ -322,6 +353,7 @@ function createExplosion(globalPixelX, globalPixelY, allPools, border, objectsSp
 
     objectsSpriteContainer.addChild(explosion.sprite);
     lightManager.registerLightPointSprite(explosion.lightPoint);
+    audioManager.playAs3D(config.audio.fireballExplosion.key, globalPixelX, globalPixelY);
 }
 
 function updateAllExplosionsView(allPools, ticker) {
@@ -380,9 +412,7 @@ function adjustFireballVelocityByTiles(fireball, gridStore) {
     const nextX = fireball.x + fireball.velocity.x;
     const nextY = fireball.y + fireball.velocity.y;
 
-    if(gridStore.getTileByPixel(nextX, nextY, objectTypes.tombWallTile)) {
-        fireball.velocity.set(0, 0);
-    }
+    if(gridStore.getTileByPixel(nextX, nextY, tileLayers.wall)) fireball.velocity.set(0, 0);
 }
 
 function applyFireballMovement(fireball, collisionManager) {
@@ -392,7 +422,7 @@ function applyFireballMovement(fireball, collisionManager) {
     collisionManager.setPositionAndAngle(fireball.body, fireball.x, fireball.y, fireball.velocity.getAngleInRadian());
 }
 
-function updateAllFireballs(allPools, gridStore, objectsSpriteContainer, lightManager, collisionManager, config, deltaMS) {
+function updateAllFireballs(allPools, gridStore, objectsSpriteContainer, lightManager, collisionManager, audioManager, config, deltaMS) {
     allPools[objectTypes.fireball].forEachUsed(fireball => {
         calculateFireballVelocity(fireball, deltaMS);
         adjustFireballVelocityByTiles(fireball, gridStore);
@@ -400,7 +430,7 @@ function updateAllFireballs(allPools, gridStore, objectsSpriteContainer, lightMa
         fireball.lifeTimeInMillis -= deltaMS;
         if(fireball.lifeTimeInMillis <= 0 || fireball.velocity.isZero()) {
             removeGameObj(fireball, allPools, lightManager, collisionManager);
-            createExplosion(fireball.x, fireball.y, allPools, gridStore.border, objectsSpriteContainer, lightManager, collisionManager, config);
+            createExplosion(fireball.x, fireball.y, allPools, gridStore.getBorder(), objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
         } else {
             applyFireballMovement(fireball, collisionManager);
         }
@@ -437,6 +467,7 @@ function createSlime(globalPixelX, globalPixelY, chunk, allPools, objectsSpriteC
     slime.damage = config.slime.damage;
     slime.idleDurationInMS = config.slime.idleDurationInSec * 1000;
     slime.roamingDurationInMS = config.slime.roamingDurationInSec * 1000;
+    slime.isJumping = false;
     slime.velocity.set(0, 0);
     collisionManager.setPosition(slime.body, globalPixelX, globalPixelY);
     setAnimation(slime, 'slime_idle');
@@ -513,11 +544,20 @@ function moveSlime(slime, gridStore, collisionManager, deltaMS) {
     collisionManager.setPosition(slime.body, slime.x, slime.y);
 }
 
-function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, player, config, deltaMS) {
+function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
+    if(isJumping && !slime.isJumping) audioManager.playAs3D(config.audio.slimeJump.key, slime.x, slime.y);
+    slime.isJumping = isJumping;
+}
+
+function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, player, audioManager, config, deltaMS) {
     allPools[objectTypes.slime].forEachUsed(slime => {
-        if(slime.currentHealth <= 0 || !gridStore.border.isPixelInBorder(slime.x, slime.y)) {
+        if(slime.currentHealth <= 0 || !gridStore.getBorder().isPixelInBorder(slime.x, slime.y)) {
             removeSlime(slime, allPools, gridStore, lightManager, collisionManager);
-        } else if(slime.state === slimeStates.idle) {
+            return;
+        }
+
+        let isJumping = false;
+        if(slime.state === slimeStates.idle) {
             slime.idleDurationInMS -= deltaMS;
             if(slime.idleDurationInMS <= 0) {
                 slime.state = slimeStates.roam;
@@ -525,11 +565,9 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
                 setAnimation(slime, 'slime_run');
             }
         } else if(slime.state === slimeStates.roam) {
-            if(Math.inRange(slime.sprite.currentFrame, 6, 8)) {
-                moveSlime(slime, gridStore, collisionManager, deltaMS);
-            } else {
-                choseNextRandomAimIfNeeded(slime, gridStore.border, config);
-            }
+            isJumping = Math.inRange(slime.sprite.currentFrame, 6, 8);
+            if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
+            else choseNextRandomAimIfNeeded(slime, gridStore.getBorder(), config);
 
             slime.roamingDurationInMS -= deltaMS;
             if(slime.roamingDurationInMS <= 0) {
@@ -538,17 +576,84 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
                 setAnimation(slime, 'slime_idle');
             }
         } else if(slime.state === slimeStates.chase) {
-            if(Math.inRange(slime.sprite.currentFrame, 6, 8)) moveSlime(slime, gridStore, collisionManager, deltaMS);
+            isJumping = Math.inRange(slime.sprite.currentFrame, 6, 8);
+            if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
             else if(isSlimeNearAim(slime)) slime.state = slimeStates.attack;
         } else if(slime.state === slimeStates.attack) {
             if(slime.attackTimer.tick(deltaMS)) damagePlayer(player, slime.damage);
             else if(!isSlimeNearAim(slime)) slime.state = slimeStates.chase;
         }
+
+        updateSlimeJumpSound(slime, isJumping, audioManager, config);
     });
 }
 
 
-function createTile(localTileX, localTileY, tileType, texture, chunk, allPools, sizeUnitsConverter) {
+function isNotSeaTile(gridStore, globalTileX, globalTileY) {
+    let neighborTile = gridStore.getTile(globalTileX, globalTileY, tileLayers.ground);
+    return neighborTile && neighborTile.type !== objectTypes.seaTile;
+}
+
+function findSeaShoreTiles(chunk, gridStore) {
+    const seaShoreTiles = [];
+
+    chunk.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
+        const tile = chunk.getTile(localTileX, localTileY, tileLayers.ground);
+        if(tile?.type !== objectTypes.seaTile) return;
+
+        if(isNotSeaTile(gridStore, globalTileX - 1, globalTileY)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX + 1, globalTileY)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX, globalTileY - 1)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX, globalTileY + 1)) seaShoreTiles.push(tile);
+    });
+
+    return seaShoreTiles;
+}
+
+function findWeightedCenterForShoreTiles(listenerPixelX, listenerPixelY, gridStore, config) {
+    const sizeUnitsConverter = gridStore.getBorder().getSizeUnitsConverter();
+    const chunkX = sizeUnitsConverter.chunkXFromPixelX(listenerPixelX);
+    const chunkY = sizeUnitsConverter.chunkYFromPixelY(listenerPixelY);
+    const maxDistance = config.audio.surf['3d'].maxDistanceInPixel;
+    const radiusInChunk = Math.ceil(maxDistance / Math.min(sizeUnitsConverter.chunkWidthInPixels(), sizeUnitsConverter.chunkHeightInPixels()));
+    const halfTileWidth = sizeUnitsConverter.tileWidth / 2;
+    const halfTileHeight = sizeUnitsConverter.tileHeight / 2;
+
+    let sumWeight = 0, sumX = 0, sumY = 0;
+    gridStore.forEachChunkInChunkRadius(chunkX, chunkY, radiusInChunk, chunk => {
+        for(const tile of chunk.seaShoreTiles) {
+            const tileCenterX = tile.x + halfTileWidth;
+            const tileCenterY = tile.y + halfTileHeight;
+            const distance = Math.hypot(tileCenterX - listenerPixelX, tileCenterY - listenerPixelY);
+            if(distance >= maxDistance) continue;
+
+            const weight = Math.pow((1 - distance / maxDistance), 3);
+            sumWeight += weight;
+            sumX += tileCenterX * weight;
+            sumY += tileCenterY * weight;
+        }
+    });
+    return sumWeight > 0 ? { x: sumX / sumWeight, y: sumY / sumWeight } : null;
+}
+
+function findAllSeaShoreTiles(gridStore) {
+    for(const chunk of gridStore.chunks) chunk.seaShoreTiles = findSeaShoreTiles(chunk, gridStore);
+}
+
+function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
+    const point = findWeightedCenterForShoreTiles(player.x, player.y, gridStore, config);
+    if(!point) {
+        audioManager.stop(surfVoice);
+        return null;
+    }
+
+    if(!surfVoice) surfVoice = audioManager.playAs3D(config.audio.surf.key, point.x, point.y);
+    else audioManager.setVoicePosition(surfVoice, point.x, point.y);
+    return surfVoice;
+}
+
+
+function createTile(localTileX, localTileY, tileType, layerName, texture, chunk, allPools, sizeUnitsConverter) {
     const tile = allPools[tileType].acquire(() => ({
         type: tileType,
         sprite: new Sprite()
@@ -557,12 +662,13 @@ function createTile(localTileX, localTileY, tileType, texture, chunk, allPools, 
     const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileY);
     tile.x = chunk.pixelLeft + leftTilePixel;
     tile.y = chunk.pixelTop + topTilePixel;
+    tile.layer = layerName;
     tile.sprite.texture = texture;
     tile.sprite.setSize(sizeUnitsConverter.tileWidthInPixels(), sizeUnitsConverter.tileHeightInPixels());
     tile.sprite.position.set(leftTilePixel, topTilePixel);
 
     chunk.tileSpritesContainer.addChild(tile.sprite);
-    chunk.setTile(localTileX, localTileY, tileType, tile);
+    chunk.setTile(localTileX, localTileY, layerName, tile);
 }
 
 function createTreeSprite(treeMeta) {
@@ -641,7 +747,7 @@ function populateChunks(chunks, border, allPools, mapGenerator, sizeUnitsConvert
 
         const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
 
-        for (const tile of tiles) createTile(tile.localTileX, tile.localTileY, tile.tileType, Assets.get(tile.tileType), chunk, allPools, sizeUnitsConverter);
+        for(const tile of tiles) createTile(tile.localTileX, tile.localTileY, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, allPools, sizeUnitsConverter);
         for(const treeMeta of trees) createTree(treeMeta, chunk, allPools, border, objectsSpriteContainer);
         if(dungeonEntrance && dungeonEntrance.dungeonType === objectTypes.tomb) createDungeonEntrance(dungeonEntrance, chunk, allPools, border, objectsSpriteContainer, collisionManager, config);
 
@@ -665,6 +771,7 @@ function recenterWorldOnPixel(pixelX, pixelY, player, gridStore, lightManager, c
     });
     removeChunksWithAllObjs(result.removedChunks, allPools, lightManager, collisionManager);
     populateChunks(result.createdChunks, result.newBorder, allPools, mapGenerator, sizeUnitsConverter, noiseGenerator, allTileSpritesContainer, objectsSpriteContainer, collisionManager, config);
+    findAllSeaShoreTiles(gridStore);
 }
 
 
@@ -731,7 +838,7 @@ function repaintMinimap(minimap, allPools, border, sizeUnitsConverter) {
     minimap.staticObjects.clear();
 
     drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.sandTile, 0xFFFF00);
-    drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.waterTile, 0x000080);
+    drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.seaTile, 0x000080);
     drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.grassTile, 0x41980A);
     drawTilesOnMinimap(minimap, allPools, border, sizeUnitsConverter, objectTypes.rockFloorTile, 0x4C3732);
 
@@ -849,7 +956,7 @@ function updateHUD(uiManager, player) {
 
 
 async function loadTextures() {
-    await Assets.load({ alias: objectTypes.waterTile, src: 'img/water_tile.jpg' });
+    await Assets.load({ alias: objectTypes.seaTile, src: 'img/sea_tile.jpg' });
     await Assets.load({ alias: objectTypes.sandTile, src: 'img/sand_tile.jpg' });
     await Assets.load({ alias: objectTypes.grassTile, src: 'img/grass_tile.jpg' });
     await Assets.load({ alias: objectTypes.rockFloorTile, src: 'img/rock_tile.png' });
@@ -864,7 +971,7 @@ async function loadTextures() {
 }
 
 async function loadConfig() {
-    await Assets.load({alias: 'config', src: 'config/config.json'});
+    globalGameData.config = await Assets.load({alias: 'config', src: 'config/config.json'});
 }
 
 async function loadTiledMaps() {
@@ -876,8 +983,7 @@ async function loadAssets() {
     await loadConfig();
     await LightManager.loadShaders();
     await loadTiledMaps();
-
-    globalGameData.config = Assets.get('config');
+    await globalGameData.audioManager.loadAllAudioFor(globalGameData.config.audio);
 }
 
 
@@ -910,20 +1016,21 @@ function createSceneGraph() {
     globalGameData.view.stage.addChild(globalGameData.view.gameObjects);
 }
 
-async function initGlobalGameData() {
-    //Подготавливаем контекст WebGL
+async function prepareUI() {
     globalGameData.view.domContainer = document.querySelector('.game-canvas-container');
     globalGameData.view.renderer = await createRenderer(globalGameData.view.domContainer);
+    createSceneGraph();
+    globalGameData.lightManager = new LightManager(globalGameData.view.domContainer.clientWidth, globalGameData.view.domContainer.clientHeight, 0.5, globalGameData.config.time);
+    globalGameData.lightManager.prepareGlobalLighting(globalGameData.view.gameObjects);
+}
 
+async function initGlobalGameData() {
+    //Подготавливаем контекст WebGL
     globalGameData.uiManager = new UIManager();
     globalGameData.allPools = createPools();
     globalGameData.collisionManager = new CollisionManager();
     globalGameData.tiledParser = new TiledParser();
-
-    createSceneGraph();
-
-    globalGameData.lightManager = new LightManager(globalGameData.view.domContainer.clientWidth, globalGameData.view.domContainer.clientHeight, 0.5, globalGameData.config.time);
-    globalGameData.lightManager.prepareGlobalLighting(globalGameData.view.gameObjects)
+    globalGameData.audioManager = new AudioManager();
 }
 
 
@@ -942,10 +1049,13 @@ function subscribeOnEvents() {
                 globalGameData.uiManager.showGamePauseModal(() => {
                     globalGameData.uiManager.hideGamePauseModal();
                     sessionData.sceneManager.resumeCurrentScene();
+                    globalGameData.audioManager.resumeAll();
                 });
+                globalGameData.audioManager.pauseAll();
             } else {
                 globalGameData.uiManager.hideGamePauseModal();
                 sessionData.sceneManager.resumeCurrentScene();
+                globalGameData.audioManager.resumeAll();
             }
         } else {
             sessionData.eventManager.pushEvent(event.code, event);
@@ -990,14 +1100,15 @@ class MainScene {
         this.gridStore = null;
         this.spawnSlimeTimer = null;
         this.minimap = null;
+        this.surfVoice = null;
     }
 
     start() {
         //Инициализируем основные хранилища данных и модель сцены
         this.sizeUnitsConverter = new SizeUnitsConverter(this.globalGameData.config.mainScene.sizeUnitsConverter);
-        this.mapGenerator = new MapGenerator(this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.globalGameData.config.mapGenerator);
         const border = new Border(this.sizeUnitsConverter);
         this.gridStore = new GridStore(border);
+        this.mapGenerator = new MapGenerator(this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.globalGameData.config.mapGenerator);
         this.spawnSlimeTimer = IntervalTimer.ofSeconds(this.globalGameData.config.slime.spawnRateInSec);
         this.minimap = createMinimap(this.sessionData.eventManager, this.globalGameData.view.domContainer.clientWidth, this.globalGameData.view.domContainer.clientHeight, this.globalGameData.view.stage, this.globalGameData.config.minimap);
 
@@ -1008,15 +1119,16 @@ class MainScene {
         placePlayerInScene(this.sessionData.player, this.playerSpawnPoint.x, this.playerSpawnPoint.y, this.globalGameData.collisionManager);
         this.gridStore.shiftCenterToPixel(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
         this.sessionData.camera.removeBounds().centerOn(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
-        populateChunks(this.gridStore.chunks, this.gridStore.border, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        populateChunks(this.gridStore.chunks, this.gridStore.getBorder(), this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config);
+        findAllSeaShoreTiles(this.gridStore);
 
         //Включаем освещение
         this.globalGameData.lightManager.enableAmbientLighting();
 
         //Регистрируем обработку коллизий
         this.globalGameData.collisionManager.registerHandler(objectTypes.fireball, objectTypes.slime, (fireball, slime) => {
-            handleFireballAndSlimeCollision(fireball, slime, this.globalGameData.allPools, this.gridStore, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.config);
+            handleFireballAndSlimeCollision(fireball, slime, this.globalGameData.allPools, this.gridStore, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.audioManager, this.globalGameData.config);
         });
         this.globalGameData.collisionManager.registerHandler(objectTypes.player, objectTypes.tomb, (player, tomb) => {
             const returnPoint = { x: tomb.x, y: tomb.y + this.globalGameData.config.player.bodyHeight + 10 };
@@ -1025,38 +1137,40 @@ class MainScene {
     }
 
     update(ticker) {
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
 
         //Обновляем модель
         this.sessionData.calendar.addMs(ticker.deltaMS);
-        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
-        updateAllFireballs(this.globalGameData.allPools, this.gridStore, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
+        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.audioManager, this.globalGameData.config, ticker.deltaMS);
+        updateAllFireballs(this.globalGameData.allPools, this.gridStore, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.audioManager, this.globalGameData.config, ticker.deltaMS);
         spawnSlimes(this.sessionData.calendar, this.spawnSlimeTimer, this.gridStore, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
-        updateAllSlimes(this.globalGameData.allPools, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.sessionData.player, this.globalGameData.config, ticker.deltaMS);
-
-        //Подгружаем и выгружаем часть карты при необходимости
-        if(this.gridStore.border.checkDistanceToBorder(this.sessionData.player.x, this.sessionData.player.y, this.globalGameData.config.mainScene.grid.loadDistanceInChunk)) {
-            recenterWorldOnPixel(this.sessionData.player.x, this.sessionData.player.y, this.sessionData.player, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.sessionData.eventManager, this.globalGameData.view.gameObjects, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.config);
-            repaintMinimap(this.minimap, this.globalGameData.allPools, this.gridStore.border, this.sizeUnitsConverter);
-        }
+        updateAllSlimes(this.globalGameData.allPools, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.sessionData.player, this.globalGameData.audioManager, this.globalGameData.config, ticker.deltaMS);
 
         //Поиск коллизий
         this.globalGameData.collisionManager.handleCollisions();
 
+        //Подгружаем и выгружаем часть карты при необходимости
+        if(this.gridStore.getBorder().checkDistanceToBorder(this.sessionData.player.x, this.sessionData.player.y, this.globalGameData.config.mainScene.grid.loadDistanceInChunk)) {
+            recenterWorldOnPixel(this.sessionData.player.x, this.sessionData.player.y, this.sessionData.player, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.sessionData.eventManager, this.globalGameData.view.gameObjects, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.config);
+            repaintMinimap(this.minimap, this.globalGameData.allPools, this.gridStore.getBorder(), this.sizeUnitsConverter);
+        }
+
+        this.surfVoice = updateSurfAmbient(this.gridStore, this.globalGameData.audioManager, this.sessionData.player, this.surfVoice, this.globalGameData.config);
+
         //Обновляем внешний вид игровых объектов
-        updatePlayerView(this.sessionData.player, this.gridStore.border, ticker);
-        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.border, this.globalGameData.config, ticker);
+        updatePlayerView(this.sessionData.player, this.gridStore.getBorder(), ticker);
+        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.getBorder(), this.globalGameData.config, ticker);
         updateAllExplosionsView(this.globalGameData.allPools, ticker);
-        updateAllSlimesView(this.globalGameData.allPools, this.gridStore.border, ticker);
+        updateAllSlimesView(this.globalGameData.allPools, this.gridStore.getBorder(), ticker);
 
         //Обновляем освещение
         this.globalGameData.lightManager.updateAmbientLighting(this.sessionData.calendar, this.globalGameData.view.renderer);
 
         //Обновляем внешний вид миникарту по необходимости
-        updateMinimapView(this.minimap, this.globalGameData.allPools, this.gridStore.border, this.sizeUnitsConverter, this.sessionData.eventManager);
+        updateMinimapView(this.minimap, this.globalGameData.allPools, this.gridStore.getBorder(), this.sizeUnitsConverter, this.sessionData.eventManager);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
-        //debugDrawAllPhysicsBodies(this.globalGameData.view.debugPhysicsGraphics, this.globalGameData.collisionManager, this.gridStore.border);
+        //debugDrawAllPhysicsBodies(this.globalGameData.view.debugPhysicsGraphics, this.globalGameData.collisionManager, this.gridStore.getBorder());
 
         //Отрисовываем игровой мир
         this.globalGameData.view.renderer.render(this.globalGameData.view.stage);
@@ -1076,6 +1190,10 @@ class MainScene {
         this.globalGameData.lightManager.disableAmbientLighting();
         this.globalGameData.collisionManager.unregisterAllBodies();
         this.globalGameData.collisionManager.unregisterAllHandlers();
+        this.globalGameData.audioManager.stopAll();
+
+        this.surfVoice = null;
+        this.sessionData.player.stepSound = null;
     }
 
 
@@ -1126,14 +1244,14 @@ class TombScene {
             .setBounds(0, 0, this.mapWidthInPixel, this.mapHeightInPixel)
             .centerOn(spawnX, spawnY);
 
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
 
         for(let chunk of this.gridStore.chunks) {
-            initChunkTileContainer(chunk, this.gridStore.border, this.globalGameData.view.allTileSpritesContainer);
+            initChunkTileContainer(chunk, this.gridStore.getBorder(), this.globalGameData.view.allTileSpritesContainer);
 
-            this.#createTiledLayerInChunk(floorLayer, objectTypes.tombFloorTile, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
-            this.#createTiledLayerInChunk(wallsLayer, objectTypes.tombWallTile, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
-            this.#createTiledLayerInChunk(wallsDecorLayer, objectTypes.tombWallDecorTile, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
+            this.#createTiledLayerInChunk(floorLayer, objectTypes.tombFloorTile, tileLayers.ground, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
+            this.#createTiledLayerInChunk(wallsLayer, objectTypes.tombWallTile, tileLayers.wall, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
+            this.#createTiledLayerInChunk(wallsDecorLayer, objectTypes.tombWallDecorTile, tileLayers.wallDecor, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
         }
 
         for(const exit of exitLayer.objects) {
@@ -1153,20 +1271,22 @@ class TombScene {
 
         //Включаем освещение
         this.globalGameData.lightManager.enableDungeonLighting();
+
+        this.globalGameData.audioManager.play(this.globalGameData.config.audio.dungeonAmbient.key)
     }
 
     update(ticker) {
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
 
         this.sessionData.calendar.addMs(ticker.deltaMS);
 
-        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.config, ticker.deltaMS);
-        updateAllFireballs(this.globalGameData.allPools, this.gridStore, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
+        updatePlayer(this.sessionData.player, this.sessionData.eventManager, this.gridStore, this.globalGameData.collisionManager, this.sessionData.calendar, this.sessionData.camera, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.audioManager, this.globalGameData.config, ticker.deltaMS);
+        updateAllFireballs(this.globalGameData.allPools, this.gridStore, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.audioManager, this.globalGameData.config, ticker.deltaMS);
 
         this.globalGameData.collisionManager.handleCollisions();
 
-        updatePlayerView(this.sessionData.player, this.gridStore.border, ticker);
-        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.border, this.globalGameData.config, ticker);
+        updatePlayerView(this.sessionData.player, this.gridStore.getBorder(), ticker);
+        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.getBorder(), this.globalGameData.config, ticker);
         updateAllExplosionsView(this.globalGameData.allPools, ticker);
 
         this.globalGameData.lightManager.updateDungeonLighting(this.globalGameData.view.renderer);
@@ -1186,6 +1306,9 @@ class TombScene {
         this.globalGameData.lightManager.disableDungeonLighting();
         this.globalGameData.collisionManager.unregisterAllBodies();
         this.globalGameData.collisionManager.unregisterAllHandlers();
+        this.globalGameData.audioManager.stopAll();
+
+        this.sessionData.player.stepSound = null;
     }
 
 
@@ -1201,7 +1324,7 @@ class TombScene {
         return texture;
     }
 
-    #createTiledLayerInChunk(tileLayerData, tileType, chunk, allPools, sizeUnitsConverter) {
+    #createTiledLayerInChunk(tileLayerData, tileType, layerName, chunk, allPools, sizeUnitsConverter) {
         chunk.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
             if(globalTileX < 0 || globalTileX >= tileLayerData.widthInTile || globalTileY < 0 || globalTileY >= tileLayerData.heightInTile) return;
 
@@ -1209,7 +1332,7 @@ class TombScene {
             if(gid == null) return;
 
             const texture = this.#getOrCreateTiledFrameTexture(tileLayerData.frames[gid]);
-            createTile(localTileX, localTileY, tileType, texture, chunk, allPools, sizeUnitsConverter);
+            createTile(localTileX, localTileY, tileType, layerName, texture, chunk, allPools, sizeUnitsConverter);
         });
     }
 
@@ -1230,7 +1353,8 @@ class TombScene {
 }
 
 
-loadAssets()
-    .then(() => initGlobalGameData())
+initGlobalGameData()
+    .then(() => loadAssets())
+    .then(() => prepareUI())
     .then(() => createSession())
     .then(() => sessionData.sceneManager.startScene(new MainScene(globalGameData, sessionData)));
