@@ -115,45 +115,4 @@ export class SizeUnitsConverter {
         const chunkY = this.chunkYFromPixelY(pixelY);
         return chunkY - Math.floor(this.worldHeightInChunk / 2);
     }
-
-
-    localTileXInContainingChunk(tileX) {
-        const chunkX = this.chunkXFromTileX(tileX);
-        return tileX - this.leftTileOfChunk(chunkX);
-    }
-
-    localTileYInContainingChunk(tileY) {
-        const chunkY = this.chunkYFromTileY(tileY);
-        return tileY - this.topTileOfChunk(chunkY);
-    }
-
-    localTileXInContainingChunkFromPixelX(pixelX) {
-        const tileX = this.tileXFromPixelX(pixelX);
-        return this.localTileXInContainingChunk(tileX);
-    }
-
-    localTileYInContainingChunkFromPixelY(pixelY) {
-        const tileY = this.tileYFromPixelY(pixelY);
-        return this.localTileYInContainingChunk(tileY);
-    }
-
-    localPixelXInContainingChunk(pixelX) {
-        const chunkX = this.chunkXFromPixelX(pixelX);
-        return pixelX - this.leftPixelOfChunk(chunkX);
-    }
-
-    localPixelYInContainingChunk(pixelY) {
-        const chunkY = this.chunkYFromPixelY(pixelY);
-        return pixelY - this.topPixelOfChunk(chunkY);
-    }
-
-    localPixelXInContainingTile(pixelX) {
-        const tileX = this.tileXFromPixelX(pixelX);
-        return pixelX - this.leftPixelOfTile(tileX);
-    }
-
-    localPixelYInContainingTile(pixelY) {
-        const tileY = this.tileYFromPixelY(pixelY);
-        return pixelY - this.topPixelOfTile(tileY);
-    }
 }

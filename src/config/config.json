@@ -16,7 +16,7 @@
     "stepOnGrass": {
       "key": "stepOnGrass",
       "filePath": "sounds/step-on-grass.mp3",
-      "volume": 1,
+      "volume": 0.5,
       "loop": true,
       "pitchJitter": 0.1,
       "concurrency": {
@@ -28,7 +28,7 @@
     "stepOnSand": {
       "key": "stepOnSand",
       "filePath": "sounds/step-on-sand.mp3",
-      "volume": 1,
+      "volume": 0.8,
       "loop": true,
       "pitchJitter": 0.1,
       "concurrency": {
@@ -40,7 +40,7 @@
     "stepOnStone": {
       "key": "stepOnStone",
       "filePath": "sounds/step-on-stone.mp3",
-      "volume": 1,
+      "volume": 0.5,
       "loop": true,
       "pitchJitter": 0.1,
       "concurrency": {
@@ -100,7 +100,7 @@
         "cooldownInMs": 0
       },
       "3d": {
-        "maxDistanceInPixel": 600
+        "maxDistanceInPixel": 1000
       }
     },
     "slimeJump": {

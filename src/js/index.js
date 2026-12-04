@@ -122,7 +122,7 @@ function debugDrawAllPhysicsBodies(debugPhysicsGraphics, collisionManager, borde
 
 function handleFireballAndSlimeCollision(fireball, slime, allPools, gridStore, objectsSpriteContainer, lightManager, collisionManager, audioManager, config) {
     removeGameObj(fireball, allPools, lightManager, collisionManager);
-    createExplosion(fireball.x, fireball.y, allPools, gridStore.border, objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
+    createExplosion(fireball.x, fireball.y, allPools, gridStore.getBorder(), objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
 
     if(fireball.owner) {
         slime.currentHealth -= fireball.damage;
@@ -430,7 +430,7 @@ function updateAllFireballs(allPools, gridStore, objectsSpriteContainer, lightMa
         fireball.lifeTimeInMillis -= deltaMS;
         if(fireball.lifeTimeInMillis <= 0 || fireball.velocity.isZero()) {
             removeGameObj(fireball, allPools, lightManager, collisionManager);
-            createExplosion(fireball.x, fireball.y, allPools, gridStore.border, objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
+            createExplosion(fireball.x, fireball.y, allPools, gridStore.getBorder(), objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
         } else {
             applyFireballMovement(fireball, collisionManager);
         }
@@ -551,7 +551,7 @@ function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
 
 function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, player, audioManager, config, deltaMS) {
     allPools[objectTypes.slime].forEachUsed(slime => {
-        if(slime.currentHealth <= 0 || !gridStore.border.isPixelInBorder(slime.x, slime.y)) {
+        if(slime.currentHealth <= 0 || !gridStore.getBorder().isPixelInBorder(slime.x, slime.y)) {
             removeSlime(slime, allPools, gridStore, lightManager, collisionManager);
             return;
         }
@@ -567,7 +567,7 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
         } else if(slime.state === slimeStates.roam) {
             isJumping = Math.inRange(slime.sprite.currentFrame, 6, 8);
             if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
-            else choseNextRandomAimIfNeeded(slime, gridStore.border, config);
+            else choseNextRandomAimIfNeeded(slime, gridStore.getBorder(), config);
 
             slime.roamingDurationInMS -= deltaMS;
             if(slime.roamingDurationInMS <= 0) {
@@ -586,6 +586,70 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
 
         updateSlimeJumpSound(slime, isJumping, audioManager, config);
     });
+}
+
+
+function isNotSeaTile(gridStore, globalTileX, globalTileY) {
+    let neighborTile = gridStore.getTile(globalTileX, globalTileY, tileLayers.ground);
+    return neighborTile && neighborTile.type !== objectTypes.seaTile;
+}
+
+function findSeaShoreTiles(chunk, gridStore) {
+    const seaShoreTiles = [];
+
+    chunk.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
+        const tile = chunk.getTile(localTileX, localTileY, tileLayers.ground);
+        if(tile?.type !== objectTypes.seaTile) return;
+
+        if(isNotSeaTile(gridStore, globalTileX - 1, globalTileY)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX + 1, globalTileY)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX, globalTileY - 1)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX, globalTileY + 1)) seaShoreTiles.push(tile);
+    });
+
+    return seaShoreTiles;
+}
+
+function findWeightedCenterForShoreTiles(listenerPixelX, listenerPixelY, gridStore, config) {
+    const sizeUnitsConverter = gridStore.getBorder().getSizeUnitsConverter();
+    const chunkX = sizeUnitsConverter.chunkXFromPixelX(listenerPixelX);
+    const chunkY = sizeUnitsConverter.chunkYFromPixelY(listenerPixelY);
+    const maxDistance = config.audio.surf['3d'].maxDistanceInPixel;
+    const radiusInChunk = Math.ceil(maxDistance / Math.min(sizeUnitsConverter.chunkWidthInPixels(), sizeUnitsConverter.chunkHeightInPixels()));
+    const halfTileWidth = sizeUnitsConverter.tileWidth / 2;
+    const halfTileHeight = sizeUnitsConverter.tileHeight / 2;
+
+    let sumWeight = 0, sumX = 0, sumY = 0;
+    gridStore.forEachChunkInChunkRadius(chunkX, chunkY, radiusInChunk, chunk => {
+        for(const tile of chunk.seaShoreTiles) {
+            const tileCenterX = tile.x + halfTileWidth;
+            const tileCenterY = tile.y + halfTileHeight;
+            const distance = Math.hypot(tileCenterX - listenerPixelX, tileCenterY - listenerPixelY);
+            if(distance >= maxDistance) continue;
+
+            const weight = Math.pow((1 - distance / maxDistance), 3);
+            sumWeight += weight;
+            sumX += tileCenterX * weight;
+            sumY += tileCenterY * weight;
+        }
+    });
+    return sumWeight > 0 ? { x: sumX / sumWeight, y: sumY / sumWeight } : null;
+}
+
+function findAllSeaShoreTiles(gridStore) {
+    for(const chunk of gridStore.chunks) chunk.seaShoreTiles = findSeaShoreTiles(chunk, gridStore);
+}
+
+function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
+    const point = findWeightedCenterForShoreTiles(player.x, player.y, gridStore, config);
+    if(!point) {
+        audioManager.stop(surfVoice);
+        return null;
+    }
+
+    if(!surfVoice) surfVoice = audioManager.playAs3D(config.audio.surf.key, point.x, point.y);
+    else audioManager.setVoicePosition(surfVoice, point.x, point.y);
+    return surfVoice;
 }
 
 
@@ -707,6 +771,7 @@ function recenterWorldOnPixel(pixelX, pixelY, player, gridStore, lightManager, c
     });
     removeChunksWithAllObjs(result.removedChunks, allPools, lightManager, collisionManager);
     populateChunks(result.createdChunks, result.newBorder, allPools, mapGenerator, sizeUnitsConverter, noiseGenerator, allTileSpritesContainer, objectsSpriteContainer, collisionManager, config);
+    findAllSeaShoreTiles(gridStore);
 }
 
 
@@ -1035,6 +1100,7 @@ class MainScene {
         this.gridStore = null;
         this.spawnSlimeTimer = null;
         this.minimap = null;
+        this.surfVoice = null;
     }
 
     start() {
@@ -1053,8 +1119,9 @@ class MainScene {
         placePlayerInScene(this.sessionData.player, this.playerSpawnPoint.x, this.playerSpawnPoint.y, this.globalGameData.collisionManager);
         this.gridStore.shiftCenterToPixel(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
         this.sessionData.camera.removeBounds().centerOn(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
-        populateChunks(this.gridStore.chunks, this.gridStore.border, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        populateChunks(this.gridStore.chunks, this.gridStore.getBorder(), this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config);
+        findAllSeaShoreTiles(this.gridStore);
 
         //Включаем освещение
         this.globalGameData.lightManager.enableAmbientLighting();
@@ -1070,7 +1137,7 @@ class MainScene {
     }
 
     update(ticker) {
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
 
         //Обновляем модель
         this.sessionData.calendar.addMs(ticker.deltaMS);
@@ -1079,29 +1146,31 @@ class MainScene {
         spawnSlimes(this.sessionData.calendar, this.spawnSlimeTimer, this.gridStore, this.globalGameData.allPools, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.collisionManager, this.globalGameData.config, ticker.deltaMS);
         updateAllSlimes(this.globalGameData.allPools, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.sessionData.player, this.globalGameData.audioManager, this.globalGameData.config, ticker.deltaMS);
 
-        //Подгружаем и выгружаем часть карты при необходимости
-        if(this.gridStore.border.checkDistanceToBorder(this.sessionData.player.x, this.sessionData.player.y, this.globalGameData.config.mainScene.grid.loadDistanceInChunk)) {
-            recenterWorldOnPixel(this.sessionData.player.x, this.sessionData.player.y, this.sessionData.player, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.sessionData.eventManager, this.globalGameData.view.gameObjects, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.config);
-            repaintMinimap(this.minimap, this.globalGameData.allPools, this.gridStore.border, this.sizeUnitsConverter);
-        }
-
         //Поиск коллизий
         this.globalGameData.collisionManager.handleCollisions();
 
+        //Подгружаем и выгружаем часть карты при необходимости
+        if(this.gridStore.getBorder().checkDistanceToBorder(this.sessionData.player.x, this.sessionData.player.y, this.globalGameData.config.mainScene.grid.loadDistanceInChunk)) {
+            recenterWorldOnPixel(this.sessionData.player.x, this.sessionData.player.y, this.sessionData.player, this.gridStore, this.globalGameData.lightManager, this.globalGameData.collisionManager, this.globalGameData.allPools, this.mapGenerator, this.sizeUnitsConverter, this.sessionData.noiseGenerator, this.sessionData.camera, this.sessionData.eventManager, this.globalGameData.view.gameObjects, this.globalGameData.view.allTileSpritesContainer, this.globalGameData.view.objectsSpriteContainer, this.globalGameData.config);
+            repaintMinimap(this.minimap, this.globalGameData.allPools, this.gridStore.getBorder(), this.sizeUnitsConverter);
+        }
+
+        this.surfVoice = updateSurfAmbient(this.gridStore, this.globalGameData.audioManager, this.sessionData.player, this.surfVoice, this.globalGameData.config);
+
         //Обновляем внешний вид игровых объектов
-        updatePlayerView(this.sessionData.player, this.gridStore.border, ticker);
-        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.border, this.globalGameData.config, ticker);
+        updatePlayerView(this.sessionData.player, this.gridStore.getBorder(), ticker);
+        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.getBorder(), this.globalGameData.config, ticker);
         updateAllExplosionsView(this.globalGameData.allPools, ticker);
-        updateAllSlimesView(this.globalGameData.allPools, this.gridStore.border, ticker);
+        updateAllSlimesView(this.globalGameData.allPools, this.gridStore.getBorder(), ticker);
 
         //Обновляем освещение
         this.globalGameData.lightManager.updateAmbientLighting(this.sessionData.calendar, this.globalGameData.view.renderer);
 
         //Обновляем внешний вид миникарту по необходимости
-        updateMinimapView(this.minimap, this.globalGameData.allPools, this.gridStore.border, this.sizeUnitsConverter, this.sessionData.eventManager);
+        updateMinimapView(this.minimap, this.globalGameData.allPools, this.gridStore.getBorder(), this.sizeUnitsConverter, this.sessionData.eventManager);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
-        //debugDrawAllPhysicsBodies(this.globalGameData.view.debugPhysicsGraphics, this.globalGameData.collisionManager, this.gridStore.border);
+        //debugDrawAllPhysicsBodies(this.globalGameData.view.debugPhysicsGraphics, this.globalGameData.collisionManager, this.gridStore.getBorder());
 
         //Отрисовываем игровой мир
         this.globalGameData.view.renderer.render(this.globalGameData.view.stage);
@@ -1122,6 +1191,8 @@ class MainScene {
         this.globalGameData.collisionManager.unregisterAllBodies();
         this.globalGameData.collisionManager.unregisterAllHandlers();
         this.globalGameData.audioManager.stopAll();
+
+        this.surfVoice = null;
     }
 
 
@@ -1172,10 +1243,10 @@ class TombScene {
             .setBounds(0, 0, this.mapWidthInPixel, this.mapHeightInPixel)
             .centerOn(spawnX, spawnY);
 
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
 
         for(let chunk of this.gridStore.chunks) {
-            initChunkTileContainer(chunk, this.gridStore.border, this.globalGameData.view.allTileSpritesContainer);
+            initChunkTileContainer(chunk, this.gridStore.getBorder(), this.globalGameData.view.allTileSpritesContainer);
 
             this.#createTiledLayerInChunk(floorLayer, objectTypes.tombFloorTile, tileLayers.ground, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
             this.#createTiledLayerInChunk(wallsLayer, objectTypes.tombWallTile, tileLayers.wall, chunk, this.globalGameData.allPools, this.sizeUnitsConverter);
@@ -1204,7 +1275,7 @@ class TombScene {
     }
 
     update(ticker) {
-        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.border, this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
+        updateCamera(this.sessionData.camera, this.sessionData.player, this.gridStore.getBorder(), this.globalGameData.view.gameObjects, this.globalGameData.lightManager, this.sessionData.eventManager);
 
         this.sessionData.calendar.addMs(ticker.deltaMS);
 
@@ -1213,8 +1284,8 @@ class TombScene {
 
         this.globalGameData.collisionManager.handleCollisions();
 
-        updatePlayerView(this.sessionData.player, this.gridStore.border, ticker);
-        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.border, this.globalGameData.config, ticker);
+        updatePlayerView(this.sessionData.player, this.gridStore.getBorder(), ticker);
+        updateAllFireballsView(this.globalGameData.allPools, this.globalGameData.lightManager, this.gridStore.getBorder(), this.globalGameData.config, ticker);
         updateAllExplosionsView(this.globalGameData.allPools, ticker);
 
         this.globalGameData.lightManager.updateDungeonLighting(this.globalGameData.view.renderer);

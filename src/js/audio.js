@@ -14,7 +14,8 @@ export class AudioManager {
 
     async loadAllAudioFor(audioConfig) {
         audioConfig = structuredClone(audioConfig);
-        await Promise.all(Object.values(audioConfig).map(singleAudioConf => this.#loadAudio(singleAudioConf)));
+        Object.values(audioConfig).forEach(config => this.#validateConfig(config));
+        await Promise.all(Object.values(audioConfig).map(config => this.#loadAudio(config)));
         this.#connectMasterLimiter();
     }
 
@@ -57,16 +58,14 @@ export class AudioManager {
         if(!audioData) return;
 
         audioData.audio.stop(voice.id);
-        audioData.voices.delete(voice.id);
-        audioData.pausedVoices.delete(voice.id);
+        this.#removeVoiceFromAudioData(audioData, voice.id)
     }
 
     stopWithFade(voice, fadeInMs) {
         const audioData = this.#getAudioDataByVoice(voice);
         if(!audioData) return;
 
-        audioData.voices.delete(voice.id);
-        audioData.pausedVoices.delete(voice.id);
+        this.#removeVoiceFromAudioData(audioData, voice.id)
 
         const audio = audioData.audio;
         const currentVolume = audio.volume(voice.id);
@@ -129,8 +128,6 @@ export class AudioManager {
 
 
     async #loadAudio(config) {
-        this.#validateConfig(config);
-
         const audio = await new Promise((resolve, reject) => {
             const howlConfig = {
                 src: [config.filePath],
@@ -158,19 +155,10 @@ export class AudioManager {
         this.loadedAudio[config.key] = audioData;
 
         audio.on('end', id => {
-            if (!audio.loop(id)) {
-                audioData.voices.delete(id);
-                audioData.pausedVoices.delete(id);
-            }
+            if(!audio.loop(id)) this.#removeVoiceFromAudioData(audioData, id)
         });
-        audio.on('stop', id => {
-            audioData.voices.delete(id);
-            audioData.pausedVoices.delete(id);
-        });
-        audio.on('playerror', id => {
-            audioData.voices.delete(id);
-            audioData.pausedVoices.delete(id);
-        });
+        audio.on('stop', id => this.#removeVoiceFromAudioData(audioData, id));
+        audio.on('playerror', id => this.#removeVoiceFromAudioData(audioData, id));
     }
 
     #play(audioData, newPos = null) {
@@ -268,6 +256,11 @@ export class AudioManager {
         audioData.audio.stop();
         audioData.voices.clear();
         audioData.pausedVoices.clear();
+    }
+
+    #removeVoiceFromAudioData(audioData, voiceId) {
+        audioData.voices.delete(voiceId);
+        audioData.pausedVoices.delete(voiceId);
     }
 
     #isOnCooldown(audioData) {

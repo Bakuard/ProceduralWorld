@@ -7,6 +7,10 @@ export class GridStore {
         shiftToBorder(this, this.border);
     }
 
+    getChunk(chunkX, chunkY) {
+        return getChunk(this, this.border, chunkX, chunkY);
+    }
+
     getChunkByPixel(pixelX, pixelY) {
         const sizeUnitsConverter = this.border.getSizeUnitsConverter();
         const chunkX = sizeUnitsConverter.chunkXFromPixelX(pixelX);
@@ -14,13 +18,23 @@ export class GridStore {
         return getChunk(this, this.border, chunkX, chunkY);
     }
 
+    getTile(globalTileX, globalTileY, layerName) {
+        const sizeUnitsConverter = this.border.getSizeUnitsConverter();
+        const chunkX = sizeUnitsConverter.chunkXFromTileX(globalTileX);
+        const chunkY = sizeUnitsConverter.chunkYFromTileY(globalTileY);
+        const chunk = getChunk(this, this.border, chunkX, chunkY);
+        if(!chunk) return null;
+
+        return chunk.getTile(globalTileX - chunk.tileLeft, globalTileY - chunk.tileTop, layerName) ?? null;
+    }
+
     getTileByPixel(pixelX, pixelY, layerName) {
         const chunk = this.getChunkByPixel(pixelX, pixelY);
         if(!chunk) return null;
 
         const sizeUnitsConverter = this.border.getSizeUnitsConverter();
-        const localTileX = sizeUnitsConverter.localTileXInContainingChunkFromPixelX(pixelX);
-        const localTileY = sizeUnitsConverter.localTileYInContainingChunkFromPixelY(pixelY);
+        const localTileX = sizeUnitsConverter.tileXFromPixelX(pixelX - chunk.pixelLeft);
+        const localTileY = sizeUnitsConverter.tileYFromPixelY(pixelY - chunk.pixelTop);
         return chunk.getTile(localTileX, localTileY, layerName) ?? null;
     }
 
@@ -36,6 +50,10 @@ export class GridStore {
                 if(chunk) callback(chunk);
             }
         }
+    }
+
+    getBorder() {
+        return this.border;
     }
 }
 
