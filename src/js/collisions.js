@@ -55,7 +55,8 @@ export class CollisionManager {
     }
 
     unregisterBody(body) {
-        this.physicsBodiesListWasChanged ||= this.allPhysicsBodies.quickRemove(body);
+        const wasRemoved = this.allPhysicsBodies.quickRemove(body);
+        this.physicsBodiesListWasChanged ||= wasRemoved;
     }
 
     unregisterAllBodies() {
