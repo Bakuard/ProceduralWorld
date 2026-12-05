@@ -141,7 +141,7 @@
     }
   },
   "mapGenerator": {
-    "seed": 842777,
+    "seed": null,
     "spawnPoint": {
       "startTileX": 0,
       "startTileY": 0,
