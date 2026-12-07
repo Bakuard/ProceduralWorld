@@ -27,24 +27,24 @@ export class Calendar {
 
     setTimeInMs(totalElapsedTimeInMs) {
         this.totalElapsedTimeInMs = totalElapsedTimeInMs;
-        this.msSinceDayStart = this.totalElapsedTimeInMs % getTotalDayDurationInMs(this);
+        this.msSinceDayStart = this.totalElapsedTimeInMs % this.#getTotalDayDurationInMs();
         this.currentHour = this.msSinceDayStart / this.hourInMs;
-        this.totalDays = Math.floor(this.totalElapsedTimeInMs / getTotalDayDurationInMs(this));
+        this.totalDays = Math.floor(this.totalElapsedTimeInMs / this.#getTotalDayDurationInMs());
 
         if(this.msSinceDayStart < this.morningInMs)
             this.currentPhase = dayPhases.morning;
-        else if(this.msSinceDayStart < getElapsedMsBeforeDayPhase(this, dayPhases.evening))
+        else if(this.msSinceDayStart < this.#getElapsedMsBeforeDayPhase(dayPhases.evening))
             this.currentPhase = dayPhases.afternoon;
-        else if(this.msSinceDayStart < getElapsedMsBeforeDayPhase(this, dayPhases.night))
+        else if(this.msSinceDayStart < this.#getElapsedMsBeforeDayPhase(dayPhases.night))
             this.currentPhase = dayPhases.evening;
         else
             this.currentPhase = dayPhases.night;
     }
 
     setTime(days, phase, phaseProgress) {
-        const daysAsMs = days * getTotalDayDurationInMs(this);
-        const phaseAsMs = getElapsedMsBeforeDayPhase(this, phase);
-        const phaseProgressAsMs = getDayPhaseDuration(this, phase) * phaseProgress;
+        const daysAsMs = days * this.#getTotalDayDurationInMs();
+        const phaseAsMs = this.#getElapsedMsBeforeDayPhase(phase);
+        const phaseProgressAsMs = this.#getDayPhaseDuration(phase) * phaseProgress;
         this.setTimeInMs(daysAsMs + phaseAsMs + phaseProgressAsMs);
     }
 
@@ -77,7 +77,7 @@ export class Calendar {
     }
 
     getCurrentPhaseHour() {
-        return getMsSincePhaseStart(this) / this.hourInMs;
+        return this.#getMsSincePhaseStart() / this.hourInMs;
     }
 
     isCurrentPhaseBetween(phaseStart, phaseEnd) {
@@ -90,7 +90,7 @@ export class Calendar {
     }
 
     getCurrentPhaseProgress() {
-        return getMsSincePhaseStart(this) / getDayPhaseDuration(this, this.currentPhase);
+        return this.#getMsSincePhaseStart() / this.#getDayPhaseDuration(this.currentPhase);
     }
 
     getTotalDays() {
@@ -104,26 +104,27 @@ export class Calendar {
     getDaysSince(startDay) {
         return this.totalDays - startDay;
     }
-}
 
-function getTotalDayDurationInMs(calendar) {
-    return calendar.morningInMs + calendar.afternoonInMs + calendar.eveningInMs + calendar.nightInMs;
-}
 
-function getElapsedMsBeforeDayPhase(calendar, dayPhase) {
-    if (dayPhase === dayPhases.morning) return 0;
-    else if (dayPhase === dayPhases.afternoon) return calendar.morningInMs;
-    else if (dayPhase === dayPhases.evening) return calendar.morningInMs + calendar.afternoonInMs;
-    else return calendar.morningInMs + calendar.afternoonInMs + calendar.eveningInMs;
-}
+    #getTotalDayDurationInMs() {
+        return this.morningInMs + this.afternoonInMs + this.eveningInMs + this.nightInMs;
+    }
 
-function getDayPhaseDuration(calendar, dayPhase) {
-    if(dayPhase === dayPhases.morning) return calendar.morningInMs;
-    else if(dayPhase === dayPhases.afternoon) return calendar.afternoonInMs;
-    else if(dayPhase === dayPhases.evening) return calendar.eveningInMs;
-    else return calendar.nightInMs;
-}
+    #getElapsedMsBeforeDayPhase(dayPhase) {
+        if (dayPhase === dayPhases.morning) return 0;
+        else if (dayPhase === dayPhases.afternoon) return this.morningInMs;
+        else if (dayPhase === dayPhases.evening) return this.morningInMs + this.afternoonInMs;
+        else return this.morningInMs + this.afternoonInMs + this.eveningInMs;
+    }
 
-function getMsSincePhaseStart(calendar) {
-    return calendar.msSinceDayStart - getElapsedMsBeforeDayPhase(calendar, calendar.currentPhase);
+    #getDayPhaseDuration(dayPhase) {
+        if(dayPhase === dayPhases.morning) return this.morningInMs;
+        else if(dayPhase === dayPhases.afternoon) return this.afternoonInMs;
+        else if(dayPhase === dayPhases.evening) return this.eveningInMs;
+        else return this.nightInMs;
+    }
+
+    #getMsSincePhaseStart() {
+        return this.msSinceDayStart - this.#getElapsedMsBeforeDayPhase(this.currentPhase);
+    }
 }
