@@ -14,7 +14,7 @@ import {CollisionManager} from './collisions';
 import {LightManager} from "./lighting";
 import {UIManager} from "./ui";
 import {NoiseGenerator} from "./noise";
-import './util.js';
+import * as MathUtil from './mathUtil';
 import {TiledParser} from "./tiledParser";
 import {SceneManager} from "./scenes";
 import {AudioManager} from "./audio";
@@ -493,8 +493,8 @@ function spawnSlimes(calendar, spawnSlimeTimer, gridStore, allPools, objectsSpri
         for(let chunk of gridStore.chunks) {
             if(!chunk.hasSlimeSpawner || countSlimesInArea(chunk.chunkX, chunk.chunkY, gridStore) >= config.slime.maxSlimesInArea) continue;
 
-            const x = Math.randomIntegerInRange(chunk.pixelLeft, chunk.pixelRight - 1);
-            const y = Math.randomIntegerInRange(chunk.pixelTop, chunk.pixelBottom - 1);
+            const x = MathUtil.randomIntegerInRange(chunk.pixelLeft, chunk.pixelRight - 1);
+            const y = MathUtil.randomIntegerInRange(chunk.pixelTop, chunk.pixelBottom - 1);
             createSlime(x, y, chunk, allPools, objectsSpriteContainer, collisionManager, config);
         }
     }
@@ -515,10 +515,10 @@ function isSlimeNearAim(slime) {
 
 function choseNextRandomAimIfNeeded(slime, border, config) {
     if(isSlimeNearAim(slime)) {
-        let nextAimX = Math.randomIntegerInRange(slime.spawnPointX - config.slime.roamingRadiusInPixels, slime.spawnPointX + config.slime.roamingRadiusInPixels);
-        let nextAimY = Math.randomIntegerInRange(slime.spawnPointY - config.slime.roamingRadiusInPixels, slime.spawnPointY + config.slime.roamingRadiusInPixels);
-        nextAimX = Math.clamp(nextAimX, border.pixelLeft, border.pixelRight - 1);
-        nextAimY = Math.clamp(nextAimY, border.pixelTop, border.pixelBottom - 1);
+        let nextAimX = MathUtil.randomIntegerInRange(slime.spawnPointX - config.slime.roamingRadiusInPixels, slime.spawnPointX + config.slime.roamingRadiusInPixels);
+        let nextAimY = MathUtil.randomIntegerInRange(slime.spawnPointY - config.slime.roamingRadiusInPixels, slime.spawnPointY + config.slime.roamingRadiusInPixels);
+        nextAimX = MathUtil.clamp(nextAimX, border.pixelLeft, border.pixelRight - 1);
+        nextAimY = MathUtil.clamp(nextAimY, border.pixelTop, border.pixelBottom - 1);
         slime.aim = { x: nextAimX, y: nextAimY };
     }
 }
@@ -565,7 +565,7 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
                 setAnimation(slime, 'slime_run');
             }
         } else if(slime.state === slimeStates.roam) {
-            isJumping = Math.inRange(slime.sprite.currentFrame, 6, 8);
+            isJumping = MathUtil.inRange(slime.sprite.currentFrame, 6, 8);
             if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
             else choseNextRandomAimIfNeeded(slime, gridStore.getBorder(), config);
 
@@ -576,7 +576,7 @@ function updateAllSlimes(allPools, gridStore, lightManager, collisionManager, pl
                 setAnimation(slime, 'slime_idle');
             }
         } else if(slime.state === slimeStates.chase) {
-            isJumping = Math.inRange(slime.sprite.currentFrame, 6, 8);
+            isJumping = MathUtil.inRange(slime.sprite.currentFrame, 6, 8);
             if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
             else if(isSlimeNearAim(slime)) slime.state = slimeStates.attack;
         } else if(slime.state === slimeStates.attack) {
@@ -900,7 +900,7 @@ function scaleMinimap(minimap, eventManager) {
     if(!event) return;
 
     minimap.scale += event.deltaY > 0 ? -0.1 : 0.1;
-    minimap.scale = Math.clamp(minimap.scale, minimap.minScale, minimap.maxScale);
+    minimap.scale = MathUtil.clamp(minimap.scale, minimap.minScale, minimap.maxScale);
     resizeMinimap(minimap, minimap.viewportWidth, minimap.viewportHeight);
 }
 

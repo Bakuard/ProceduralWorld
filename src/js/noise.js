@@ -1,8 +1,8 @@
-import './util.js';
+import * as MathUtil from './mathUtil';
 
 export class NoiseGenerator {
     constructor(seed) {
-        this.seed = seed ?? Math.randomIntegerInRange(0, 1_000_000);
+        this.seed = seed ?? MathUtil.randomIntegerInRange(0, 1_000_000);
     }
 
     noise(x, y, salt = 0) {

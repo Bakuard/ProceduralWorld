@@ -41,27 +41,27 @@ export class MapGenerator {
             for(let localTileX = 0; localTileX < chunkSizeInTile; localTileX++) {
                 const globalTileX = tileLeft + localTileX;
                 const globalTileY = tileTop + localTileY;
-                const height = generateHeight(this, globalTileX, globalTileY);
-                const tileType = generateTileType(this, height);
-                const treeMeta = generateTree(this, globalTileX, globalTileY, height);
+                const height = this.#generateHeight(globalTileX, globalTileY);
+                const tileType = this.#generateTileType(height);
+                const treeMeta = this.#generateTree(globalTileX, globalTileY, height);
 
                 outputContainer.tiles.push({ tileType, globalTileX, globalTileY, localTileX, localTileY });
 
                 if(treeMeta) outputContainer.trees.push(treeMeta);
             }
         }
-        outputContainer.dungeonEntrance = generateDungeonEntrance(this, chunkX, chunkY);
+        outputContainer.dungeonEntrance = this.#generateDungeonEntrance(chunkX, chunkY);
 
         return outputContainer;
     }
 
     findNearestTileWithType(startTileX, startTileY, maxSteps, step, tileType) {
-        return findNearest(
+        return this.#findNearest(
             startTileX,
             startTileY,
             maxSteps,
             step,
-            (tileX, tileY) => generateTileType(this, generateHeight(this, tileX, tileY)) === tileType ? { tileX, tileY } : null
+            (tileX, tileY) => this.#generateTileType(this.#generateHeight(tileX, tileY)) === tileType ? { tileX, tileY } : null
         );
     }
 
@@ -69,137 +69,138 @@ export class MapGenerator {
         const startCellX = Math.floor(startChunkX / this.dungeonsCellSizeInChunk);
         const startCellY = Math.floor(startChunkY / this.dungeonsCellSizeInChunk);
 
-        return findNearest(
+        return this.#findNearest(
             startCellX,
             startCellY,
             maxRadiusInCells,
             1,
             (cellX, cellY) => {
-                const { candidateChunkX, candidateChunkY } = chooseDungeonChunkCandidate(this, cellX, cellY);
-                const dungeonEntrance = generateDungeonEntranceInChunk(this, cellX, cellY, candidateChunkX, candidateChunkY);
+                const { candidateChunkX, candidateChunkY } = this.#chooseDungeonChunkCandidate(cellX, cellY);
+                const dungeonEntrance = this.#generateDungeonEntranceInChunk(cellX, cellY, candidateChunkX, candidateChunkY);
                 return dungeonEntrance?.dungeonType === dungeonType ? dungeonEntrance : null;
             }
         );
     }
-}
 
-function generateHeight(mapGenerator, tileX, tileY) {
-    return mapGenerator.noiseGenerator.multipleOctavesNoise(tileX, tileY, mapGenerator.octaves, mapGenerator.persistence, mapGenerator.frequency, mapGenerator.frequencyMod);
-}
 
-function generateTileType(mapGenerator, height) {
-    if(height < mapGenerator.seaMaxHeight)
-        return objectTypes.seaTile;
-    else if(height < mapGenerator.sandMaxHeight)
-        return objectTypes.sandTile;
-    else if(height < mapGenerator.grassMaxHeight)
-        return objectTypes.grassTile;
-    else
-        return objectTypes.rockFloorTile;
-}
-
-function chooseTreeType(mapGenerator, noiseForTree) {
-    if(noiseForTree < mapGenerator.littleOakMaxNoise) {
-        return objectTypes.littleOak;
-    } else if(noiseForTree < mapGenerator.bigOakMaxNoise) {
-        return objectTypes.bigOak;
-    } else if(noiseForTree < mapGenerator.heightOakMaxNoise) {
-        return objectTypes.heightOak;
-    } else if(noiseForTree < mapGenerator.deadLittleOakMaxNoise) {
-        return objectTypes.deadLittleOak;
-    } else if(noiseForTree < mapGenerator.deadBigOakMaxNoise) {
-        return objectTypes.deadBigOak;
-    } else {
-        return objectTypes.deadHeightOak;
+    #generateHeight(tileX, tileY) {
+        return this.noiseGenerator.multipleOctavesNoise(tileX, tileY, this.octaves, this.persistence, this.frequency, this.frequencyMod);
     }
-}
 
-function generateTree(mapGenerator, tileX, tileY, height) {
-    if(tileX % mapGenerator.distanceBetweenTreesInTile !== 0
-        || tileY % mapGenerator.distanceBetweenTreesInTile !== 0
-        || height < mapGenerator.treeMinHeight
-        || height > mapGenerator.treeMaxHeight) return null;
+    #generateTileType(height) {
+        if(height < this.seaMaxHeight)
+            return objectTypes.seaTile;
+        else if(height < this.sandMaxHeight)
+            return objectTypes.sandTile;
+        else if(height < this.grassMaxHeight)
+            return objectTypes.grassTile;
+        else
+            return objectTypes.rockFloorTile;
+    }
 
-    const noiseForXPos = mapGenerator.noiseGenerator.noise(tileX, tileY, 1) - 0.5;
-    const globalPixelX = mapGenerator.sizeUnitsConverter.centerPixelXOfTile(tileX) + mapGenerator.sizeUnitsConverter.tileWidthInPixels() * mapGenerator.distanceBetweenTreesInTile * mapGenerator.treeJitter * noiseForXPos;
-
-    const noiseForYPos = mapGenerator.noiseGenerator.noise(tileX, tileY, 2) - 0.5;
-    const globalPixelY = mapGenerator.sizeUnitsConverter.centerPixelYOfTile(tileY) + mapGenerator.sizeUnitsConverter.tileHeightInPixels() * mapGenerator.distanceBetweenTreesInTile * mapGenerator.treeJitter * noiseForYPos;
-
-    const noiseForTreeType = mapGenerator.noiseGenerator.noise(tileX, tileY);
-    return { globalPixelX, globalPixelY, treeType: chooseTreeType(mapGenerator, noiseForTreeType) };
-}
-
-function chooseDungeonChunkCandidate(mapGenerator, cellX, cellY) {
-    const leftChunk = mapGenerator.dungeonsCellSizeInChunk * cellX;
-    const topChunk = mapGenerator.dungeonsCellSizeInChunk * cellY;
-    const noiseX = mapGenerator.noiseGenerator.noise(cellX, cellY);
-    const noiseY = mapGenerator.noiseGenerator.noise(cellX, cellY, 1);
-    const candidateChunkX = mapNormalizedToInteger(noiseX, leftChunk, leftChunk + mapGenerator.dungeonsCellSizeInChunk);
-    const candidateChunkY = mapNormalizedToInteger(noiseY, topChunk, topChunk + mapGenerator.dungeonsCellSizeInChunk);
-    return { candidateChunkX, candidateChunkY };
-}
-
-function generateDungeonEntrance(mapGenerator, chunkX, chunkY) {
-    const cellX = Math.floor(chunkX / mapGenerator.dungeonsCellSizeInChunk);
-    const cellY = Math.floor(chunkY / mapGenerator.dungeonsCellSizeInChunk);
-    const { candidateChunkX, candidateChunkY } = chooseDungeonChunkCandidate(mapGenerator, cellX, cellY);
-
-    if(candidateChunkX !== chunkX || candidateChunkY !== chunkY) return null;
-
-    return generateDungeonEntranceInChunk(mapGenerator, cellX, cellY, candidateChunkX, candidateChunkY);
-}
-
-function generateDungeonEntranceInChunk(mapGenerator, cellX, cellY, candidateChunkX, candidateChunkY) {
-    const leftTile = mapGenerator.sizeUnitsConverter.leftTileOfChunk(candidateChunkX);
-    const topTile = mapGenerator.sizeUnitsConverter.topTileOfChunk(candidateChunkY);
-
-    for(let i = 0; i < mapGenerator.dungeonsAttemptNumber; ++i) {
-        const noiseX = mapGenerator.noiseGenerator.noise(cellX, cellY, 2 + i * 2);
-        const noiseY = mapGenerator.noiseGenerator.noise(cellX, cellY, 3 + i * 2);
-        const candidateTileX = mapNormalizedToInteger(noiseX, leftTile, leftTile + mapGenerator.sizeUnitsConverter.chunkSizeInTile);
-        const candidateTileY = mapNormalizedToInteger(noiseY, topTile, topTile + mapGenerator.sizeUnitsConverter.chunkSizeInTile);
-
-        const height = generateHeight(mapGenerator, candidateTileX, candidateTileY);
-        if(height >= mapGenerator.dungeonsMinHeight && height <= mapGenerator.dungeonsMaxHeight) {
-            const globalPixelX = mapGenerator.sizeUnitsConverter.centerPixelXOfTile(candidateTileX);
-            const globalPixelY = mapGenerator.sizeUnitsConverter.centerPixelYOfTile(candidateTileY);
-            return { globalPixelX, globalPixelY, dungeonType: objectTypes.tomb };
+    #chooseTreeType(noiseForTree) {
+        if(noiseForTree < this.littleOakMaxNoise) {
+            return objectTypes.littleOak;
+        } else if(noiseForTree < this.bigOakMaxNoise) {
+            return objectTypes.bigOak;
+        } else if(noiseForTree < this.heightOakMaxNoise) {
+            return objectTypes.heightOak;
+        } else if(noiseForTree < this.deadLittleOakMaxNoise) {
+            return objectTypes.deadLittleOak;
+        } else if(noiseForTree < this.deadBigOakMaxNoise) {
+            return objectTypes.deadBigOak;
+        } else {
+            return objectTypes.deadHeightOak;
         }
     }
 
-    return null;
-}
+    #generateTree(tileX, tileY, height) {
+        if(tileX % this.distanceBetweenTreesInTile !== 0
+            || tileY % this.distanceBetweenTreesInTile !== 0
+            || height < this.treeMinHeight
+            || height > this.treeMaxHeight) return null;
 
+        const noiseForXPos = this.noiseGenerator.noise(tileX, tileY, 1) - 0.5;
+        const globalPixelX = this.sizeUnitsConverter.centerPixelXOfTile(tileX) + this.sizeUnitsConverter.tileWidthInPixels() * this.distanceBetweenTreesInTile * this.treeJitter * noiseForXPos;
 
-function mapNormalizedToInteger(normalized, min, max) {
-    return Math.floor(normalized * (max - min)) + min;
-}
+        const noiseForYPos = this.noiseGenerator.noise(tileX, tileY, 2) - 0.5;
+        const globalPixelY = this.sizeUnitsConverter.centerPixelYOfTile(tileY) + this.sizeUnitsConverter.tileHeightInPixels() * this.distanceBetweenTreesInTile * this.treeJitter * noiseForYPos;
 
-function findNearest(startUnitX, startUnitY, maxSteps, step, mapper) {
-    let result = mapper(startUnitX, startUnitY);
-    if(result != null) return result;
+        const noiseForTreeType = this.noiseGenerator.noise(tileX, tileY);
+        return { globalPixelX, globalPixelY, treeType: this.#chooseTreeType(noiseForTreeType) };
+    }
 
-    const directions = [
-        { dx: step, dy: step },
-        { dx: step, dy: -step },
-        { dx: -step, dy: -step },
-        { dx: -step, dy: step }
-    ];
+    #chooseDungeonChunkCandidate(cellX, cellY) {
+        const leftChunk = this.dungeonsCellSizeInChunk * cellX;
+        const topChunk = this.dungeonsCellSizeInChunk * cellY;
+        const noiseX = this.noiseGenerator.noise(cellX, cellY);
+        const noiseY = this.noiseGenerator.noise(cellX, cellY, 1);
+        const candidateChunkX = this.#mapNormalizedToInteger(noiseX, leftChunk, leftChunk + this.dungeonsCellSizeInChunk);
+        const candidateChunkY = this.#mapNormalizedToInteger(noiseY, topChunk, topChunk + this.dungeonsCellSizeInChunk);
+        return { candidateChunkX, candidateChunkY };
+    }
 
-    for(let radius = 1; radius <= maxSteps; radius++) {
-        let x = startUnitX - radius * step;
-        let y = startUnitY;
+    #generateDungeonEntrance(chunkX, chunkY) {
+        const cellX = Math.floor(chunkX / this.dungeonsCellSizeInChunk);
+        const cellY = Math.floor(chunkY / this.dungeonsCellSizeInChunk);
+        const { candidateChunkX, candidateChunkY } = this.#chooseDungeonChunkCandidate(cellX, cellY);
 
-        for (const { dx, dy } of directions) {
-            for (let i = 0; i < radius; i++) {
-                result = mapper(x, y);
-                if(result != null) return result;
-                x += dx;
-                y += dy;
+        if(candidateChunkX !== chunkX || candidateChunkY !== chunkY) return null;
+
+        return this.#generateDungeonEntranceInChunk(cellX, cellY, candidateChunkX, candidateChunkY);
+    }
+
+    #generateDungeonEntranceInChunk(cellX, cellY, candidateChunkX, candidateChunkY) {
+        const leftTile = this.sizeUnitsConverter.leftTileOfChunk(candidateChunkX);
+        const topTile = this.sizeUnitsConverter.topTileOfChunk(candidateChunkY);
+
+        for(let i = 0; i < this.dungeonsAttemptNumber; ++i) {
+            const noiseX = this.noiseGenerator.noise(cellX, cellY, 2 + i * 2);
+            const noiseY = this.noiseGenerator.noise(cellX, cellY, 3 + i * 2);
+            const candidateTileX = this.#mapNormalizedToInteger(noiseX, leftTile, leftTile + this.sizeUnitsConverter.chunkSizeInTile);
+            const candidateTileY = this.#mapNormalizedToInteger(noiseY, topTile, topTile + this.sizeUnitsConverter.chunkSizeInTile);
+
+            const height = this.#generateHeight(candidateTileX, candidateTileY);
+            if(height >= this.dungeonsMinHeight && height <= this.dungeonsMaxHeight) {
+                const globalPixelX = this.sizeUnitsConverter.centerPixelXOfTile(candidateTileX);
+                const globalPixelY = this.sizeUnitsConverter.centerPixelYOfTile(candidateTileY);
+                return { globalPixelX, globalPixelY, dungeonType: objectTypes.tomb };
             }
         }
+
+        return null;
     }
 
-    return null;
+
+    #mapNormalizedToInteger(normalized, min, max) {
+        return Math.floor(normalized * (max - min)) + min;
+    }
+
+    #findNearest(startUnitX, startUnitY, maxSteps, step, mapper) {
+        let result = mapper(startUnitX, startUnitY);
+        if(result != null) return result;
+
+        const directions = [
+            { dx: step, dy: step },
+            { dx: step, dy: -step },
+            { dx: -step, dy: -step },
+            { dx: -step, dy: step }
+        ];
+
+        for(let radius = 1; radius <= maxSteps; radius++) {
+            let x = startUnitX - radius * step;
+            let y = startUnitY;
+
+            for (const { dx, dy } of directions) {
+                for (let i = 0; i < radius; i++) {
+                    result = mapper(x, y);
+                    if(result != null) return result;
+                    x += dx;
+                    y += dy;
+                }
+            }
+        }
+
+        return null;
+    }
 }

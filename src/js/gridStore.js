@@ -1,28 +1,30 @@
-import './util.js';
-
 export class GridStore {
     constructor(border) {
         this.border = border;
         this.chunks = [];
-        shiftToBorder(this, this.border);
+        this.#shiftToBorder(this.border);
     }
 
     getChunk(chunkX, chunkY) {
-        return getChunk(this, this.border, chunkX, chunkY);
+        if(!this.border.isChunkInBorder(chunkX, chunkY)) return null;
+
+        const localChunkX = this.border.localChunkXFromGlobalChunkX(chunkX);
+        const localChunkY = this.border.localChunkYFromGlobalChunkY(chunkY);
+        return this.chunks[localChunkX + localChunkY * this.border.getSizeUnitsConverter().worldWidthInChunk];
     }
 
     getChunkByPixel(pixelX, pixelY) {
         const sizeUnitsConverter = this.border.getSizeUnitsConverter();
         const chunkX = sizeUnitsConverter.chunkXFromPixelX(pixelX);
         const chunkY = sizeUnitsConverter.chunkYFromPixelY(pixelY);
-        return getChunk(this, this.border, chunkX, chunkY);
+        return this.getChunk(chunkX, chunkY);
     }
 
     getTile(globalTileX, globalTileY, layerName) {
         const sizeUnitsConverter = this.border.getSizeUnitsConverter();
         const chunkX = sizeUnitsConverter.chunkXFromTileX(globalTileX);
         const chunkY = sizeUnitsConverter.chunkYFromTileY(globalTileY);
-        const chunk = getChunk(this, this.border, chunkX, chunkY);
+        const chunk = this.getChunk(chunkX, chunkY);
         if(!chunk) return null;
 
         return chunk.getTile(globalTileX - chunk.tileLeft, globalTileY - chunk.tileTop, layerName) ?? null;
@@ -40,13 +42,13 @@ export class GridStore {
 
     shiftCenterToPixel(pixelX, pixelY) {
         const newBorder = this.border.copyThenShiftCenterToPixel(pixelX, pixelY);
-        return shiftToBorder(this, newBorder);
+        return this.#shiftToBorder(newBorder);
     }
 
     forEachChunkInChunkRadius(centerChunkX, centerChunkY, radiusInChunk, callback) {
         for(let x = centerChunkX - radiusInChunk; x <= centerChunkX + radiusInChunk; x++) {
             for(let y = centerChunkY - radiusInChunk; y <= centerChunkY + radiusInChunk; y++) {
-                const chunk = getChunk(this, this.border, x, y);
+                const chunk = this.getChunk(x, y);
                 if(chunk) callback(chunk);
             }
         }
@@ -55,43 +57,36 @@ export class GridStore {
     getBorder() {
         return this.border;
     }
-}
 
-function getChunk(grid, border, chunkX, chunkY) {
-    if(!border.isChunkInBorder(chunkX, chunkY)) return null;
 
-    const localChunkX = border.localChunkXFromGlobalChunkX(chunkX);
-    const localChunkY = border.localChunkYFromGlobalChunkY(chunkY);
-    return grid.chunks[localChunkX + localChunkY * grid.border.getSizeUnitsConverter().worldWidthInChunk];
-}
+    #shiftToBorder(newBorder) {
+        const allChunks = [], createdChunks = [], removedChunks = [], retainedChunks = [];
 
-function shiftToBorder(grid, newBorder) {
-    const allChunks = [], createdChunks = [], removedChunks = [], retainedChunks = [];
-
-    const sizeUnitsConverter = grid.border.getSizeUnitsConverter();
-    for(let y = 0; y < sizeUnitsConverter.worldHeightInChunk; y++) {
-        for(let x = 0; x < sizeUnitsConverter.worldWidthInChunk; x++) {
-            let chunk = getChunk(grid, grid.border, x + newBorder.chunkLeft, y + newBorder.chunkTop);
-            if(!chunk) {
-                chunk = new Chunk(sizeUnitsConverter, x + newBorder.chunkLeft, y + newBorder.chunkTop);
-                createdChunks.push(chunk);
-            } else {
-                retainedChunks.push(chunk);
+        const sizeUnitsConverter = this.border.getSizeUnitsConverter();
+        for(let y = 0; y < sizeUnitsConverter.worldHeightInChunk; y++) {
+            for(let x = 0; x < sizeUnitsConverter.worldWidthInChunk; x++) {
+                let chunk = this.getChunk(x + newBorder.chunkLeft, y + newBorder.chunkTop);
+                if(!chunk) {
+                    chunk = new Chunk(sizeUnitsConverter, x + newBorder.chunkLeft, y + newBorder.chunkTop);
+                    createdChunks.push(chunk);
+                } else {
+                    retainedChunks.push(chunk);
+                }
+                allChunks.push(chunk);
             }
-            allChunks.push(chunk);
         }
+
+        const oldBorder = this.border;
+        this.border = newBorder;
+
+        for(const chunk of this.chunks)
+            if(!newBorder.isChunkInBorder(chunk.chunkX, chunk.chunkY))
+                removedChunks.push(chunk);
+
+        this.chunks = allChunks;
+
+        return { newBorder, oldBorder, createdChunks, removedChunks, retainedChunks };
     }
-
-    const oldBorder = grid.border;
-    grid.border = newBorder;
-
-    for(const chunk of grid.chunks)
-        if(!newBorder.isChunkInBorder(chunk.chunkX, chunk.chunkY))
-            removedChunks.push(chunk);
-
-    grid.chunks = allChunks;
-
-    return { newBorder, oldBorder, createdChunks, removedChunks, retainedChunks };
 }
 
 
@@ -116,7 +111,11 @@ export class Chunk {
     }
 
     removeObj(obj, objType) {
-        this.objectsByType[objType]?.remove(obj);
+        const array = this.objectsByType[objType];
+        if(!array) return;
+
+        const index = array.indexOf(obj);
+        if (index > -1) array.splice(index, 1);
     }
 
     countObjsByTypeInChunk(objType) {
@@ -135,19 +134,19 @@ export class Chunk {
 
 
     getTile(localTileX, localTileY, layerName) {
-        const index = getTileContainerIndex(this, localTileX, localTileY);
+        const index = this.#getTileContainerIndex(localTileX, localTileY);
         return this.tiles[index]?.[layerName];
     }
 
     setTile(localTileX, localTileY, layerName, tile) {
-        const index = getTileContainerIndex(this, localTileX, localTileY);
+        const index = this.#getTileContainerIndex(localTileX, localTileY);
         this.tiles[index] ??= {};
         this.tiles[index][layerName] = tile;
     }
 
     forEachTile(callback) {
         this.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
-            const index = getTileContainerIndex(this, localTileX, localTileY);
+            const index = this.#getTileContainerIndex(localTileX, localTileY);
             const tileContainer = this.tiles[index];
             for (const layerName of Object.keys(tileContainer ?? {}))
                 callback(globalTileX, globalTileY, localTileX, localTileY, layerName, tileContainer[layerName]);
@@ -159,8 +158,9 @@ export class Chunk {
             for (let x = 0; x < this.sizeInTile; x++)
                 callback(this.tileLeft + x, this.tileTop + y, x, y);
     }
-}
 
-function getTileContainerIndex(chunk, localTileX, localTileY) {
-    return localTileX + localTileY * chunk.sizeInTile;
+
+    #getTileContainerIndex(localTileX, localTileY) {
+        return localTileX + localTileY * this.sizeInTile;
+    }
 }
