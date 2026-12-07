@@ -1,5 +1,3 @@
-import './util.js';
-
 export class GridStore {
     constructor(border) {
         this.border = border;
@@ -116,7 +114,11 @@ export class Chunk {
     }
 
     removeObj(obj, objType) {
-        this.objectsByType[objType]?.remove(obj);
+        const array = this.objectsByType[objType];
+        if(!array) return;
+
+        const index = array.indexOf(obj);
+        if (index > -1) array.splice(index, 1);
     }
 
     countObjsByTypeInChunk(objType) {

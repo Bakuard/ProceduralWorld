@@ -1,5 +1,5 @@
 import {Vector} from "./vector";
-import './util.js';
+import * as MathUtil from './mathUtil';
 
 export class Camera {
     constructor(viewportWidth, viewportHeight, cameraConfig) {
@@ -83,7 +83,7 @@ export class Camera {
     }
 
     scaleTo(newScale) {
-        this.currentScale = Math.clamp(newScale, this.minScale, this.maxScale);
+        this.currentScale = MathUtil.clamp(newScale, this.minScale, this.maxScale);
         this.resize(this.viewportWidth, this.viewportHeight);
         return this;
     }
@@ -117,9 +117,9 @@ export class Camera {
         if(!this.bounds) return;
 
         if(this.bounds.width <= this.scaledViewportWidth) this.offsetVector.x = (this.scaledViewportWidth - this.bounds.width) / 2 - this.bounds.left;
-        else this.offsetVector.x = Math.clamp(this.offsetVector.x, this.scaledViewportWidth - this.bounds.right, -this.bounds.left);
+        else this.offsetVector.x = MathUtil.clamp(this.offsetVector.x, this.scaledViewportWidth - this.bounds.right, -this.bounds.left);
 
         if(this.bounds.height <= this.scaledViewportHeight) this.offsetVector.y = (this.scaledViewportHeight - this.bounds.height) / 2 - this.bounds.top;
-        else this.offsetVector.y = Math.clamp(this.offsetVector.y, this.scaledViewportHeight - this.bounds.bottom, -this.bounds.top);
+        else this.offsetVector.y = MathUtil.clamp(this.offsetVector.y, this.scaledViewportHeight - this.bounds.bottom, -this.bounds.top);
     }
 }
