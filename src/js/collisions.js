@@ -83,7 +83,9 @@ export class CollisionManager {
 
     handleCollisions() {
         if(this.physicsBodiesListWasChanged) {
-            Matter.Detector.setBodies(this.collisionDetector, this.allPhysicsBodies.innerArray);
+            const bodies = [];
+            this.allPhysicsBodies.copyTo(bodies);
+            Matter.Detector.setBodies(this.collisionDetector, bodies);
             this.physicsBodiesListWasChanged = false;
         }
 

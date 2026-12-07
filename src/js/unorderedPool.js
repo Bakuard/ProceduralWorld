@@ -37,64 +37,72 @@ export class UnorderedPool {
     }
 
     copyUsedItemsTo(targetArray) {
-        targetArray.push(...this.usedItems.innerArray);
+        this.usedItems.copyTo(targetArray);
     }
 }
 
 export class DenseArray {
+    #innerArray;
+    #indexInArray;
+
     constructor() {
-        this.innerArray = [];
-        this.indexInArray = Symbol('indexInArray');
+        this.#innerArray = [];
+        this.#indexInArray = Symbol('indexInArray');
     }
 
     addLast(item) {
         if(item && !this.contain(item)) {
-            setItemIndex(this, item, this.innerArray.length);
-            this.innerArray.push(item);
+            this.#setItemIndex(item, this.#innerArray.length);
+            this.#innerArray.push(item);
             return true;
         }
         return false;
     }
 
     quickRemove(item) {
-        if(item && this.contain(item)) {
-            const itemIndex = getItemIndex(this, item);
-            const lastItem = this.innerArray.at(-1);
-            setItemIndex(this, lastItem, itemIndex);
-            this.innerArray[itemIndex] = lastItem;
-            this.innerArray.pop();
+        if(this.contain(item)) {
+            const itemIndex = this.#getItemIndex(item);
+            const lastItem = this.#innerArray.at(-1);
+            this.#setItemIndex(lastItem, itemIndex);
+            this.#innerArray[itemIndex] = lastItem;
+            this.#innerArray.pop();
             return true;
         }
         return false;
     }
 
     clear() {
-        this.innerArray.length = 0;
+        this.#innerArray.length = 0;
     }
 
     get(index) {
-        return this.innerArray[index];
+        return this.#innerArray[index];
     }
 
     forEach(callback) {
-        for(let i = this.innerArray.length - 1; i >= 0; i--) {
-            callback(this.innerArray[i], i);
+        for(let i = this.#innerArray.length - 1; i >= 0; i--) {
+            callback(this.#innerArray[i], i);
         }
     }
 
     getSize() {
-        return this.innerArray.length;
+        return this.#innerArray.length;
     }
 
     contain(item) {
-        return this.innerArray[getItemIndex(this, item)] === item;
+        return Boolean(item) && this.#innerArray[this.#getItemIndex(item)] === item;
     }
-}
 
-function getItemIndex(denseArray, item) {
-    return item[denseArray.indexInArray];
-}
+    copyTo(targetArray) {
+        targetArray.push(...this.#innerArray);
+    }
 
-function setItemIndex(denseArray, item, index) {
-    item[denseArray.indexInArray] = index;
+
+    #getItemIndex(item) {
+        return item[this.#indexInArray];
+    }
+
+    #setItemIndex(item, index) {
+        item[this.#indexInArray] = index;
+    }
 }
