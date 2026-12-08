@@ -16,7 +16,7 @@ export class LightManager {
     }
 
 
-    constructor(viewportWidth, viewportHeight, resolution, timeConfig) {
+    constructor(viewportWidth, viewportHeight, resolution, targetContainer, timeConfig) {
         this.resolution = resolution;
         this.viewportWidth = viewportWidth;
         this.viewportHeight = viewportHeight;
@@ -24,50 +24,8 @@ export class LightManager {
         this.afternoonPhaseTransitionFraction = timeConfig.afternoonPhaseTransitionFraction;
         this.eveningPhaseTransitionFraction = timeConfig.eveningPhaseTransitionFraction;
         this.nightPhaseTransitionFraction = timeConfig.nightPhaseTransitionFraction;
-    }
 
-    prepareGlobalLighting(targetContainer) {
-        this.lightPointContainer = new Container();
-
-        this.lightPointTexture = RenderTexture.create({
-            width: this.viewportWidth,
-            height: this.viewportHeight,
-            resolution: this.resolution,
-            scaleMode: 'linear'
-        });
-
-        this.ambientLightingShader = Filter.from({
-            gl: {
-                fragment: Assets.get(LightManager.ambientLightingCode),
-                vertex: defaultFilterVert
-            },
-            resources: {
-                timeUniforms: {
-                    uIntensity: { value: 0.0, type: 'f32' },
-                    uDayPhase: { value: 1, type: 'i32' },
-                    uLocalLightStrength: { value: 0.0, type: 'f32' }
-                },
-                uLightPointTexture: this.lightPointTexture.source
-            },
-        });
-        this.disableAmbientLighting();
-
-        this.dungeonLightingShader = Filter.from({
-            gl: {
-                fragment: Assets.get(LightManager.dungeonLightingCode),
-                vertex: defaultFilterVert
-            },
-            resources: {
-                dungeonUniforms: {
-                    uLocalLightStrength: { value: 1.0, type: 'f32' }
-                },
-                uLightPointTexture: this.lightPointTexture.source
-            }
-        });
-        this.disableDungeonLighting();
-
-        const existingFilters = targetContainer.filters ?? [];
-        targetContainer.filters = [...existingFilters, this.ambientLightingShader, this.dungeonLightingShader];
+        this.#prepareGlobalLighting(targetContainer);
     }
 
     enableAmbientLighting() {
@@ -138,6 +96,50 @@ export class LightManager {
     }
 
 
+    #prepareGlobalLighting(targetContainer) {
+        this.lightPointContainer = new Container();
+
+        this.lightPointTexture = RenderTexture.create({
+            width: this.viewportWidth,
+            height: this.viewportHeight,
+            resolution: this.resolution,
+            scaleMode: 'linear'
+        });
+
+        this.ambientLightingShader = Filter.from({
+            gl: {
+                fragment: Assets.get(LightManager.ambientLightingCode),
+                vertex: defaultFilterVert
+            },
+            resources: {
+                timeUniforms: {
+                    uIntensity: { value: 0.0, type: 'f32' },
+                    uDayPhase: { value: 1, type: 'i32' },
+                    uLocalLightStrength: { value: 0.0, type: 'f32' }
+                },
+                uLightPointTexture: this.lightPointTexture.source
+            },
+        });
+        this.disableAmbientLighting();
+
+        this.dungeonLightingShader = Filter.from({
+            gl: {
+                fragment: Assets.get(LightManager.dungeonLightingCode),
+                vertex: defaultFilterVert
+            },
+            resources: {
+                dungeonUniforms: {
+                    uLocalLightStrength: { value: 1.0, type: 'f32' }
+                },
+                uLightPointTexture: this.lightPointTexture.source
+            }
+        });
+        this.disableDungeonLighting();
+
+        const existingFilters = targetContainer.filters ?? [];
+        targetContainer.filters = [...existingFilters, this.ambientLightingShader, this.dungeonLightingShader];
+    }
+
     #renderPointLightingToTexture(renderer) {
         renderer.render({
             container: this.lightPointContainer,
@@ -145,7 +147,6 @@ export class LightManager {
             clear: true
         });
     }
-
 
     #calculateLocalLightStrength(currentPhase, intensity) {
         if(currentPhase === dayPhases.evening) return intensity;

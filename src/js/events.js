@@ -12,36 +12,28 @@ export const InputEvents = Object.freeze({
     Resize: 'Resize'
 });
 
-export class DOMEventUtil {
-    constructor() {
-        this.domEventsAbortController = new AbortController();
-    }
-
-    on(domContainer, domEventName, callback) {
-        domContainer.addEventListener(domEventName, callback, { signal: this.domEventsAbortController.signal });
-    }
-
-    removeAllListeners() {
-        this.domEventsAbortController.abort();
-        this.domEventsAbortController = new AbortController();
-    }
-}
-
 export class EventManager {
     constructor() {
         this.clearAll();
     }
 
     registerInbox(eventBoxName, ...eventNames) {
-        for (const eventName of eventNames) {
+        for(const eventName of eventNames) {
             const inputBoxes = (this.eventToInputBoxes[eventName] ??= {});
             inputBoxes[eventBoxName] = null;
         }
     }
 
+    unregisterInbox(eventBoxName) {
+        for(const [eventName, inputBoxes] of Object.entries(this.eventToInputBoxes)) {
+            delete inputBoxes[eventBoxName];
+            if (Object.keys(inputBoxes).length === 0) delete this.eventToInputBoxes[eventName];
+        }
+    }
+
     pushEvent(eventName, event) {
-        const inputBoxes = (this.eventToInputBoxes[eventName] ??= {});
-        Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = event);
+        const inputBoxes = this.eventToInputBoxes[eventName];
+        if (inputBoxes) Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = event);
     }
 
     hasEvent(eventBoxName, eventName) {
@@ -66,6 +58,12 @@ export class EventManager {
     clearEventForAll(eventName) {
         const inputBoxes = this.eventToInputBoxes[eventName];
         if (inputBoxes) Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = null);
+    }
+
+    clearAllEvents() {
+        for (const inputBoxes of Object.values(this.eventToInputBoxes)) {
+            Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = null);
+        }
     }
 
     clearAll() {
