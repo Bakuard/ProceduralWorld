@@ -5,35 +5,43 @@ export class SceneManager {
         this.currentScene = null;
         this.nextScene = null;
         this.ticker = new Ticker();
-        this.ticker.add(this.#updateCurrentScene, this);
-        this.ticker.add(this.#switchScene, this, -1);
+        this.ticker.add(ticker => {
+            this.#updateCurrentScene(ticker);
+            this.#switchScene();
+        });
     }
 
     startScene(newScene) {
-        if(!this.currentScene) {
-            this.currentScene = newScene;
-            this.currentScene.start();
-            this.ticker.start();
-        }
+        if(this.currentScene) throw new Error(`Fail to start new scene. Current scene hasn't been stopped.`);
+
+        this.currentScene = newScene;
+        this.currentScene.start();
+        this.ticker.start();
     }
 
     stopCurrentScene() {
         if(this.currentScene) {
+            const currentScene = this.currentScene;
             this.ticker.stop();
-            this.currentScene.stop();
             this.currentScene = null;
+            this.nextScene = null;
+            currentScene.stop();
         }
     }
 
     pauseCurrentScene() {
-        if (this.isCurrentSceneRunning()) this.ticker.stop();
+        this.#assertCurrentSceneExists();
+        if(this.ticker.started) this.ticker.stop();
     }
 
     resumeCurrentScene() {
-        if (this.isCurrentScenePaused()) this.ticker.start();
+        this.#assertCurrentSceneExists();
+        if(!this.ticker.started) this.ticker.start();
     }
 
     requestSceneSwitch(newScene) {
+        this.#assertCurrentSceneExists();
+        if(!this.ticker.started) throw new Error(`Current scene is not running.`);
         this.nextScene = newScene;
     }
 
@@ -42,16 +50,11 @@ export class SceneManager {
     }
 
     isCurrentSceneRunning() {
-        return this.currentScene && this.ticker.started;
+        return this.isCurrentSceneExists() && this.ticker.started;
     }
 
     isCurrentScenePaused() {
-        return this.currentScene && !this.ticker.started;
-    }
-
-    destroy() {
-        this.stopCurrentScene();
-        this.ticker.destroy();
+        return this.isCurrentSceneExists() && !this.ticker.started;
     }
 
 
@@ -62,9 +65,12 @@ export class SceneManager {
     #switchScene() {
         if(this.nextScene) {
             const newScene = this.nextScene;
-            this.nextScene = null;
             this.stopCurrentScene();
             this.startScene(newScene);
         }
+    }
+
+    #assertCurrentSceneExists() {
+        if(!this.currentScene) throw new Error(`Current scene doesn't exist.`);
     }
 }

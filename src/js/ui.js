@@ -34,15 +34,18 @@ export class UIManager {
     /* UI */
 
     showGameOverModal(onRestart) {
-        this.#showGameModal(this.gameOverModal, onRestart);
+        this.#prepareGameModal(this.gameOverModal);
+        this.#prepareGameModalButton(this.gameOverModal, 'restart', onRestart);
     }
 
     hideGameOverModal() {
         this.#hideGameModal(this.gameOverModal);
     }
 
-    showGamePauseModal(onResume) {
-        this.#showGameModal(this.gamePauseModal, onResume);
+    showGamePauseModal(onResume, onRestart) {
+        this.#prepareGameModal(this.gamePauseModal);
+        this.#prepareGameModalButton(this.gamePauseModal, 'restart', onRestart);
+        this.#prepareGameModalButton(this.gamePauseModal, 'resume', onResume);
     }
 
     hideGamePauseModal() {
@@ -50,14 +53,16 @@ export class UIManager {
     }
 
 
-    #showGameModal(modal, callback) {
+    #prepareGameModal(modal) {
         modal.abortController?.abort();
 
         modal.abortController = new AbortController();
         modal.classList.remove('hidden');
         modal.addEventListener('click', event => event.stopPropagation(), { signal: modal.abortController.signal });
+    }
 
-        const modalButton = modal.querySelector('.game-modal-btn');
+    #prepareGameModalButton(modal, actionName, callback) {
+        const modalButton = modal.querySelector(`.game-modal-btn[data-action="${actionName}"]`);
         modalButton.addEventListener('click', event => {
             event.stopPropagation();
             callback();
@@ -66,6 +71,6 @@ export class UIManager {
 
     #hideGameModal(modal) {
         modal.classList.add('hidden');
-        modal.abortController.abort();
+        modal.abortController?.abort();
     }
 }

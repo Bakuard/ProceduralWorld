@@ -21,14 +21,15 @@
 		<div class="game-modal-overlay hidden" id="game-over">
 			<div class="game-modal">
 				<h2 class="game-modal-title">Игра окончена</h2>
-				<button class="game-modal-btn" type="button">Заново</button>
+				<button class="game-modal-btn" type="button" data-action="restart">Заново</button>
 			</div>
 		</div>
 
 		<div class="game-modal-overlay hidden" id="game-pause">
 			<div class="game-modal">
 				<h2 class="game-modal-title">Пауза</h2>
-				<button class="game-modal-btn" type="button">Продолжить</button>
+				<button class="game-modal-btn" type="button" data-action="resume">Продолжить</button>
+				<button class="game-modal-btn" type="button" data-action="restart">Заново</button>
 			</div>
 		</div>
 	</main>
