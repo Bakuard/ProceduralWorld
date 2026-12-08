@@ -316,7 +316,7 @@ function updatePlayer(player, eventManager, gridStore, collisionManager, calenda
     recoverEnergy(player, config, deltaMS);
 }
 
-function checkGameOver(player, uiManager) {
+function checkGameOver(player, uiManager, globalGameData) {
     if(player.energy.receivedDamaged === player.energy.maxEnergy) {
         sessionData.sceneManager.stopCurrentScene();
         removeSession();
@@ -1046,13 +1046,20 @@ function subscribeOnEvents() {
             if(event.repeat) return;
             if (sessionData.sceneManager.isCurrentSceneRunning()) {
                 sessionData.sceneManager.pauseCurrentScene();
-                globalGameData.uiManager.showGamePauseModal(() => {
-                    globalGameData.uiManager.hideGamePauseModal();
-                    sessionData.sceneManager.resumeCurrentScene();
-                    globalGameData.audioManager.resumeAll();
-                });
+                globalGameData.uiManager.showGamePauseModal(
+                    () => {
+                        globalGameData.uiManager.hideGamePauseModal();
+                        sessionData.sceneManager.resumeCurrentScene();
+                        globalGameData.audioManager.resumeAll();
+                    },
+                    () => {
+                        globalGameData.uiManager.hideGamePauseModal();
+                        removeSession();
+                        createSession();
+                        sessionData.sceneManager.startScene(new MainScene(globalGameData, sessionData));
+                    });
                 globalGameData.audioManager.pauseAll();
-            } else {
+            } else if(sessionData.sceneManager.isCurrentScenePaused()) {
                 globalGameData.uiManager.hideGamePauseModal();
                 sessionData.sceneManager.resumeCurrentScene();
                 globalGameData.audioManager.resumeAll();
@@ -1082,10 +1089,10 @@ function createSession() {
 }
 
 function removeSession() {
+    sessionData.sceneManager.stopCurrentScene();
     sessionData.domEventUtil.removeAllListeners();
     globalGameData.view.gameObjects.removeAllListeners();
     destroyPlayer(sessionData.player, globalGameData.collisionManager);
-    sessionData.sceneManager.destroy();
 }
 
 
@@ -1178,7 +1185,7 @@ class MainScene {
         //Отрисовываем UI
         updateHUD(this.globalGameData.uiManager, this.sessionData.player);
 
-        checkGameOver(this.sessionData.player, this.globalGameData.uiManager);
+        checkGameOver(this.sessionData.player, this.globalGameData.uiManager, this.globalGameData);
     }
 
     stop() {
@@ -1295,7 +1302,7 @@ class TombScene {
 
         updateHUD(this.globalGameData.uiManager, this.sessionData.player);
 
-        checkGameOver(this.sessionData.player, this.globalGameData.uiManager);
+        checkGameOver(this.sessionData.player, this.globalGameData.uiManager, this.globalGameData);
     }
 
     stop() {
