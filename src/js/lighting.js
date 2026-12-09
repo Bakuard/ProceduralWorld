@@ -2,28 +2,17 @@ import {Assets, Container, defaultFilterVert, Filter, RenderTexture, Sprite} fro
 import {dayPhases} from "./calendar";
 
 export class LightManager {
-    static ambientLightingCode = 'ambientLightingCode';
-    static dungeonLightingCode = 'dungeonLightingCode';
-    static pointLightTexture = 'point_light_texture';
-
-    static async loadShaders() {
-        await Assets.load({ alias: LightManager.ambientLightingCode, src: 'shaders/ambient-and-point-lighting.glsl',  parser: 'text' });
-        await Assets.load({ alias: LightManager.dungeonLightingCode, src: 'shaders/dungeon-and-point-lighting.glsl',  parser: 'text' });
-    }
-
-    static async loadTextures() {
-        await Assets.load({ alias: LightManager.pointLightTexture, src: 'img/point_light_texture.png' });
-    }
-
-
-    constructor(viewportWidth, viewportHeight, resolution, targetContainer, timeConfig) {
+    constructor(viewportWidth, viewportHeight, resolution, targetContainer, config) {
         this.resolution = resolution;
         this.viewportWidth = viewportWidth;
         this.viewportHeight = viewportHeight;
-        this.morningPhaseTransitionFraction = timeConfig.morningPhaseTransitionFraction;
-        this.afternoonPhaseTransitionFraction = timeConfig.afternoonPhaseTransitionFraction;
-        this.eveningPhaseTransitionFraction = timeConfig.eveningPhaseTransitionFraction;
-        this.nightPhaseTransitionFraction = timeConfig.nightPhaseTransitionFraction;
+        this.morningPhaseTransitionFraction = config.time.morningPhaseTransitionFraction;
+        this.afternoonPhaseTransitionFraction = config.time.afternoonPhaseTransitionFraction;
+        this.eveningPhaseTransitionFraction = config.time.eveningPhaseTransitionFraction;
+        this.nightPhaseTransitionFraction = config.time.nightPhaseTransitionFraction;
+        this.ambientLightingShaderKey = config.shaders.ambientLighting.key;
+        this.dungeonLightingShaderKey = config.shaders.dungeonLighting.key;
+        this.pointLightTextureKey = config.img.pointLightTexture.key;
 
         this.#prepareGlobalLighting(targetContainer);
     }
@@ -48,7 +37,7 @@ export class LightManager {
 
 
     createLightPointSprite(radius, color) {
-        const light = new Sprite(Assets.get(LightManager.pointLightTexture));
+        const light = new Sprite(Assets.get(this.pointLightTextureKey));
         light.anchor.set(0.5, 0.5);
         light.blendMode = 'screen';
         light.width = radius * 2;
@@ -108,7 +97,7 @@ export class LightManager {
 
         this.ambientLightingShader = Filter.from({
             gl: {
-                fragment: Assets.get(LightManager.ambientLightingCode),
+                fragment: Assets.get(this.ambientLightingShaderKey),
                 vertex: defaultFilterVert
             },
             resources: {
@@ -124,7 +113,7 @@ export class LightManager {
 
         this.dungeonLightingShader = Filter.from({
             gl: {
-                fragment: Assets.get(LightManager.dungeonLightingCode),
+                fragment: Assets.get(this.dungeonLightingShaderKey),
                 vertex: defaultFilterVert
             },
             resources: {

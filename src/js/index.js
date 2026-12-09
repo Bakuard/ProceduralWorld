@@ -907,16 +907,16 @@ function updateMinimapView(minimap, poolManager, border, sizeUnitsConverter, eve
 }
 
 
-function updateCamera(camera, player, gridStoreBorder, gameObjects, lightManager, eventManager) {
+function updateCamera(camera, player, border, gameObjects, lightManager, eventManager) {
     const scaleEvent = eventManager.pullEvent('Camera', 'scaleWorld');
     if(scaleEvent) camera.scaleBy(scaleEvent.deltaY > 0 ? -0.1 : 0.1);
 
     camera.followIfOutOfDeadZone(player.x, player.y);
-    const stageX = camera.toViewportPixelX(gridStoreBorder.pixelLeft);
-    const stageY = camera.toViewportPixelY(gridStoreBorder.pixelTop);
+    const stageX = camera.toViewportPixelX(border.pixelLeft);
+    const stageY = camera.toViewportPixelY(border.pixelTop);
     gameObjects.position.set(stageX, stageY);
     gameObjects.scale.set(camera.getScale());
-    lightManager.updateLightPointContainerTransform(camera, gridStoreBorder);
+    lightManager.updateLightPointContainerTransform(camera, border);
 }
 
 
@@ -956,10 +956,15 @@ class Game {
     }
 
     start() {
-        this.#loadAssets()
+        this.#loadConfig()
+            .then(() => Promise.all([
+                Assets.load(this.#buildPixiAssetDescriptors(this.config)),
+                this.audioManager.loadAllAudioFor(this.config.audio)
+            ]))
             .then(() => this.#prepareUI())
-            .then(() =>  this.#subscribeOnEvents())
-            .then(() => this.startNewSession());
+            .then(() => this.#subscribeOnEvents())
+            .then(() => this.startNewSession())
+            .catch(error => console.error('Failed to start game:', error));
     }
 
     startNewSession() {
@@ -1002,32 +1007,32 @@ class Game {
     }
 
 
-    async #loadAssets() {
-        //Файл конфигурации
-        this.config = await Assets.load({alias: 'config', src: 'config/config.json'});
+    async #loadConfig() {
+        this.config = await Assets.load({ alias: 'config', src: 'config/config.json' });
+    }
 
-        //Текстуры
-        await Assets.load({ alias: objectTypes.seaTile, src: 'img/sea_tile.jpg' });
-        await Assets.load({ alias: objectTypes.sandTile, src: 'img/sand_tile.jpg' });
-        await Assets.load({ alias: objectTypes.grassTile, src: 'img/grass_tile.jpg' });
-        await Assets.load({ alias: objectTypes.rockFloorTile, src: 'img/rock_tile.png' });
-        await Assets.load('img/trees.json');
-        await Assets.load({ alias: objectTypes.tomb, src: 'img/tomb-entrance.png' });
-        await Assets.load({ alias: 'tomb_walls_floors', src: 'img/tomb_walls_floor.png' });
-        await Assets.load({ alias: objectTypes.player, src: 'img/character.json' });
-        await Assets.load({ alias: objectTypes.fireball, src: 'img/fireball.json' });
-        await Assets.load({ alias: objectTypes.explosion, src: 'img/explosion.json' });
-        await Assets.load({ alias: objectTypes.slime, src: 'img/slime.json' });
-        await LightManager.loadTextures();
+    #buildPixiAssetDescriptors(config) {
+        const groups = [
+            { groupName: 'img', items: config.img },
+            { groupName: 'shaders', items: config.shaders, parser: 'text' },
+            { groupName: 'tiledMaps', items: config.tiledMaps }
+        ];
 
-        //Шейдеры
-        await LightManager.loadShaders();
+        const seenKeys = new Set();
+        const descriptors = [];
 
-        //Тайловые карты
-        await Assets.load({ alias: 'tombMap', src: 'tiled/tomb.json' });
+        for(const { groupName, items, parser } of groups) {
+            for(const [assetName, item] of Object.entries(items)) {
+                if(typeof item?.key !== 'string' || item.key.trim() === '') throw new Error(`Asset config "${groupName}.${assetName}": non-empty "key" is required`);
+                if(typeof item?.filePath !== 'string' || item.filePath.trim() === '') throw new Error(`Asset config "${groupName}.${assetName}": non-empty "filePath" is required`);
+                if(seenKeys.has(item.key)) throw new Error(`Duplicate asset key "${item.key}" in "${groupName}.${assetName}"`);
 
-        //Звуки
-        await this.audioManager.loadAllAudioFor(this.config.audio);
+                seenKeys.add(item.key);
+                descriptors.push(parser ? { alias: item.key, src: item.filePath, parser } : { alias: item.key, src: item.filePath });
+            }
+        }
+
+        return descriptors;
     }
 
     async #createRenderer(domContainer) {
@@ -1058,7 +1063,7 @@ class Game {
 
         this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);
         this.eventManager.registerInbox('Camera', 'scaleWorld');
-        this.lightManager = new LightManager(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, 0.5, this.view.gameObjects, this.config.time);
+        this.lightManager = new LightManager(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, 0.5, this.view.gameObjects, this.config);
     }
 
     #subscribeOnEvents() {
