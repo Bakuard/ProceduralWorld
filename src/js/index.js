@@ -33,63 +33,6 @@ const tileLayers = Object.freeze({
 });
 
 
-function setSpritePosition(sprite, x, y, border, zIndexOffset = 0) {
-    const localX = border.localPixelXFromGlobalPixelX(x);
-    const localY = border.localPixelYFromGlobalPixelY(y);
-    sprite.position.set(localX, localY);
-    sprite.zIndex = y + zIndexOffset;
-}
-
-function setAnimation(obj, spritesheetName, animationName, onComplete = null) {
-    if(obj.animationName === animationName && obj.sprite.playing) return;
-
-    const spritesheet = Assets.get(spritesheetName);
-    const texture = spritesheet?.animations[animationName];
-    if(texture) {
-        const animationConfig = spritesheet.data.animationsConfig[animationName];
-        obj.sprite.textures = texture;
-        obj.sprite.animationSpeed = animationConfig.frameRate;
-        obj.sprite.loop = animationConfig.loop;
-        obj.sprite.onComplete = onComplete;
-        obj.animationName = animationName;
-
-        obj.sprite.gotoAndPlay(0);
-    } else {
-        throw `Invalid animation name '${animationName}' in spritesheet '${spritesheetName}'`;
-    }
-}
-
-
-function removeGameObj(obj, poolManager, lightManager, collisionManager) {
-    obj.sprite?.removeFromParent();
-    obj.sprite?.stop?.();
-    lightManager.unregisterLightPointSprite(obj.lightPoint);
-    collisionManager.unregisterBody(obj.body);
-    poolManager.release(obj.type, obj);
-}
-
-
-function debugDrawAllPhysicsBodies(debugPhysicsGraphics, collisionManager, border) {
-    debugPhysicsGraphics.clear().setStrokeStyle({ width: 2, color: 0x00ff00 });
-
-    collisionManager.forEachRegisteredBody(body => {
-        const width = body.bounds.max.x - body.bounds.min.x;
-        const height = body.bounds.max.y - body.bounds.min.y;
-
-        if(body.circleRadius > 0) {
-            const centerX = body.bounds.min.x + width / 2;
-            const centerY = body.bounds.min.y + height / 2;
-            const x = border.localPixelXFromGlobalPixelX(centerX);
-            const y = border.localPixelYFromGlobalPixelY(centerY);
-            debugPhysicsGraphics.circle(x, y, body.circleRadius).stroke();
-        } else {
-            const x = border.localPixelXFromGlobalPixelX(body.bounds.min.x);
-            const y = border.localPixelYFromGlobalPixelY(body.bounds.min.y);
-            debugPhysicsGraphics.rect(x, y, width, height).stroke();
-        }
-    });
-}
-
 function handleFireballAndSlimeCollision(fireball, slime, poolManager, gridStore, objectsSpriteContainer, lightManager, collisionManager, audioManager, config) {
     removeGameObj(fireball, poolManager, lightManager, collisionManager);
     createExplosion(fireball.x, fireball.y, poolManager, gridStore.getBorder(), objectsSpriteContainer, lightManager, collisionManager, audioManager, config);
@@ -911,6 +854,40 @@ function updateHUD(uiManager, player) {
 }
 
 
+function setSpritePosition(sprite, x, y, border, zIndexOffset = 0) {
+    const localX = border.localPixelXFromGlobalPixelX(x);
+    const localY = border.localPixelYFromGlobalPixelY(y);
+    sprite.position.set(localX, localY);
+    sprite.zIndex = y + zIndexOffset;
+}
+
+function setAnimation(obj, spritesheetName, animationName, onComplete = null) {
+    if(obj.animationName === animationName && obj.sprite.playing) return;
+
+    const spritesheet = Assets.get(spritesheetName);
+    const texture = spritesheet?.animations[animationName];
+    if(texture) {
+        const animationConfig = spritesheet.data.animationsConfig[animationName];
+        obj.sprite.textures = texture;
+        obj.sprite.animationSpeed = animationConfig.frameRate;
+        obj.sprite.loop = animationConfig.loop;
+        obj.sprite.onComplete = onComplete;
+        obj.animationName = animationName;
+
+        obj.sprite.gotoAndPlay(0);
+    } else {
+        throw `Invalid animation name '${animationName}' in spritesheet '${spritesheetName}'`;
+    }
+}
+
+function removeGameObj(obj, poolManager, lightManager, collisionManager) {
+    obj.sprite?.removeFromParent();
+    obj.sprite?.stop?.();
+    lightManager.unregisterLightPointSprite(obj.lightPoint);
+    collisionManager.unregisterBody(obj.body);
+    poolManager.release(obj.type, obj);
+}
+
 class Game {
     constructor() {
         this.config = {};
@@ -992,7 +969,6 @@ class Game {
         }
     }
 
-
     updateCamera(border, globalPixelX, globalPixelY) {
         const scaleEvent = this.eventManager.pullEvent('Camera', 'scaleWorld');
         if(scaleEvent) this.camera.scaleBy(scaleEvent.deltaY > 0 ? -0.1 : 0.1);
@@ -1003,6 +979,27 @@ class Game {
         this.view.gameObjects.position.set(stageX, stageY);
         this.view.gameObjects.scale.set(this.camera.getScale());
         this.lightManager.updateLightPointContainerTransform(this.camera, border);
+    }
+
+    debugDrawAllPhysicsBodies(border) {
+        this.view.debugPhysicsGraphics.clear().setStrokeStyle({ width: 2, color: 0x00ff00 });
+
+        this.collisionManager.forEachRegisteredBody(body => {
+            const width = body.bounds.max.x - body.bounds.min.x;
+            const height = body.bounds.max.y - body.bounds.min.y;
+
+            if(body.circleRadius > 0) {
+                const centerX = body.bounds.min.x + width / 2;
+                const centerY = body.bounds.min.y + height / 2;
+                const x = border.localPixelXFromGlobalPixelX(centerX);
+                const y = border.localPixelYFromGlobalPixelY(centerY);
+                this.view.debugPhysicsGraphics.circle(x, y, body.circleRadius).stroke();
+            } else {
+                const x = border.localPixelXFromGlobalPixelX(body.bounds.min.x);
+                const y = border.localPixelYFromGlobalPixelY(body.bounds.min.y);
+                this.view.debugPhysicsGraphics.rect(x, y, width, height).stroke();
+            }
+        });
     }
 
 
@@ -1174,7 +1171,7 @@ class MainScene {
         updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
-        //debugDrawAllPhysicsBodies(this.game.view.debugPhysicsGraphics, this.game.collisionManager, this.gridStore.getBorder());
+        //this.game.debugDrawAllPhysicsBodies(this.gridStore.getBorder());
 
         //Отрисовываем игровой мир
         this.game.view.renderer.render(this.game.view.stage);
