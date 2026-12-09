@@ -1,43 +1,75 @@
-export class UnorderedPool {
+export class PoolManager {
+    #allPools;
+
     constructor() {
-        this.usedItems = new DenseArray();
-        this.unusedItems = [];
+        this.#allPools = {};
+    }
+
+    acquire(type, factoryCallback) {
+        const pool = (this.#allPools[type] ??= new UnorderedPool());
+        return pool.acquire(factoryCallback);
+    }
+
+    release(type, item) {
+        return this.#allPools[type]?.release(item) ?? false;
+    }
+
+    forEachUsed(type, callback) {
+        this.#allPools[type]?.forEachUsed(callback);
+    }
+
+    copyUsedItemsTo(typeOrTypes, targetArray) {
+        if(Array.isArray(typeOrTypes)) {
+            for(const type of typeOrTypes) this.#allPools[type]?.copyUsedItemsTo(targetArray);
+        } else {
+            this.#allPools[typeOrTypes]?.copyUsedItemsTo(targetArray);
+        }
+    }
+}
+
+export class UnorderedPool {
+    #usedItems;
+    #unusedItems;
+
+    constructor() {
+        this.#usedItems = new DenseArray();
+        this.#unusedItems = [];
     }
 
     acquire(factoryCallback) {
-        const item = this.unusedItems.pop() ?? factoryCallback();
-        this.usedItems.addLast(item);
+        const item = this.#unusedItems.pop() ?? factoryCallback();
+        this.#usedItems.addLast(item);
         return item;
     }
 
     release(item) {
-        const itemExist = this.usedItems.quickRemove(item);
-        if(itemExist) this.unusedItems.push(item);
+        const itemExist = this.#usedItems.quickRemove(item);
+        if(itemExist) this.#unusedItems.push(item);
         return itemExist;
     }
 
     getUsed(index) {
-        return this.usedItems.get(index);
+        return this.#usedItems.get(index);
     }
 
     getCountUsedItems() {
-        return this.usedItems.getSize();
+        return this.#usedItems.getSize();
     }
 
     getCountUnusedItems() {
-        return this.unusedItems.length;
+        return this.#unusedItems.length;
     }
 
     getCountAllItems() {
-        return this.usedItems.getSize() + this.unusedItems.length;
+        return this.#usedItems.getSize() + this.#unusedItems.length;
     }
 
     forEachUsed(callback) {
-        this.usedItems.forEach(callback);
+        this.#usedItems.forEach(callback);
     }
 
     copyUsedItemsTo(targetArray) {
-        this.usedItems.copyTo(targetArray);
+        this.#usedItems.copyTo(targetArray);
     }
 }
 

@@ -1,16 +1,63 @@
 {
-  "time": {
-    "morningPhaseTransitionFraction": 0.4,
-    "afternoonPhaseTransitionFraction": 0.2,
-    "eveningPhaseTransitionFraction": 0.4,
-    "nightPhaseTransitionFraction": 0.2,
-    "hourInSec": 10,
-    "morningInHour": 4,
-    "afternoonInHour": 8,
-    "eveningInHour": 4,
-    "nightInHour": 8,
-    "startPhase": "afternoon",
-    "startPhaseProgress": 0
+  "img": {
+    "seaTile": {
+      "key": "sea",
+      "filePath": "img/sea_tile.jpg"
+    },
+    "sandTile": {
+      "key": "sand",
+      "filePath": "img/sand_tile.jpg"
+    },
+    "grassTile": {
+      "key": "grass",
+      "filePath": "img/grass_tile.jpg"
+    },
+    "rockFloor": {
+      "key": "rockFloor",
+      "filePath": "img/rock_tile.png"
+    },
+    "tombWallsFloors": {
+      "key": "tomb_walls_floors",
+      "filePath": "img/tomb_walls_floor.png"
+    },
+    "trees": {
+      "key": "trees",
+      "filePath": "img/trees.json"
+    },
+    "tombEntrance": {
+      "key": "tomb",
+      "filePath": "img/tomb-entrance.png"
+    },
+    "player": {
+      "key": "player",
+      "filePath": "img/character.json"
+    },
+    "fireball": {
+      "key": "fireball",
+      "filePath": "img/fireball.json"
+    },
+    "explosion": {
+      "key": "explosion",
+      "filePath": "img/explosion.json"
+    },
+    "slime": {
+      "key": "slime",
+      "filePath": "img/slime.json"
+    },
+    "pointLightTexture": {
+      "key": "pointLightTexture",
+      "filePath": "img/point_light_texture.png"
+    }
+  },
+  "shaders": {
+    "ambientLighting": {
+      "key": "ambientLighting",
+      "filePath": "shaders/ambient-and-point-lighting.glsl"
+    },
+    "dungeonLighting": {
+      "key": "dungeonLighting",
+      "filePath": "shaders/dungeon-and-point-lighting.glsl"
+    }
   },
   "audio": {
     "stepOnGrass": {
@@ -118,6 +165,26 @@
         "maxDistanceInPixel": 800
       }
     }
+  },
+  "tiledMaps": {
+    "tomb": {
+      "key": "tombMap",
+      "filePath": "tiled/tomb.json"
+    }
+  },
+
+  "time": {
+    "morningPhaseTransitionFraction": 0.4,
+    "afternoonPhaseTransitionFraction": 0.2,
+    "eveningPhaseTransitionFraction": 0.4,
+    "nightPhaseTransitionFraction": 0.2,
+    "hourInSec": 10,
+    "morningInHour": 4,
+    "afternoonInHour": 8,
+    "eveningInHour": 4,
+    "nightInHour": 8,
+    "startPhase": "afternoon",
+    "startPhaseProgress": 0
   },
   "mainScene": {
     "sizeUnitsConverter": {
