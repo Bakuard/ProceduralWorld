@@ -172,6 +172,7 @@
       "filePath": "tiled/tomb.json"
     }
   },
+
   "time": {
     "morningPhaseTransitionFraction": 0.4,
     "afternoonPhaseTransitionFraction": 0.2,
