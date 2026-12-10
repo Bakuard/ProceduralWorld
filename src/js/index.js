@@ -33,9 +33,9 @@ const tileLayers = Object.freeze({
 });
 
 
-function handleFireballAndSlimeCollision(fireball, slime, poolManager, gridStore, sceneGraph, lightManager, collisionManager, audioManager, config) {
-    removeGameObj(fireball, poolManager, lightManager, collisionManager);
-    createExplosion(fireball.x, fireball.y, poolManager, gridStore.getBorder(), sceneGraph, lightManager, collisionManager, audioManager, config);
+function handleFireballAndSlimeCollision(fireball, slime, game, poolManager, gridStore, sceneGraph, lightManager, audioManager, config) {
+    game.releaseObj(fireball);
+    createExplosion(fireball.x, fireball.y, game, poolManager, gridStore.getBorder(), sceneGraph, lightManager, audioManager, config);
 
     if(fireball.owner) {
         slime.currentHealth -= fireball.damage;
@@ -97,11 +97,9 @@ function placePlayerInScene(player, pixelX, pixelY, collisionManager, config) {
     player.stepSound = null;
 }
 
-function destroyPlayer(player, collisionManager, eventManager) {
-    eventManager.unregisterInbox('Player');
-    collisionManager.unregisterBody(player.body);
-    player.sprite?.removeFromParent();
-    player.sprite?.stop?.();
+function destroyPlayer(player, game) {
+    game.eventManager.unregisterInbox('Player');
+    game.releaseObj(player);
     player.sprite?.destroy();
 }
 
@@ -249,7 +247,7 @@ function createExplosionSprite(config) {
     return explosionSprite;
 }
 
-function createExplosion(globalPixelX, globalPixelY, poolManager, border, sceneGraph, lightManager, collisionManager, audioManager, config) {
+function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, sceneGraph, lightManager, audioManager, config) {
     const explosion = poolManager.acquire(objectTypes.explosion, () => (
         {
             type: objectTypes.explosion,
@@ -261,7 +259,7 @@ function createExplosion(globalPixelX, globalPixelY, poolManager, border, sceneG
     explosion.y = globalPixelY;
     sceneGraph.setObjSpritePosition(explosion.sprite, globalPixelX, globalPixelY, border);
     lightManager.setLightPointPosition(explosion.lightPoint, globalPixelX, globalPixelY, border);
-    setAnimation(explosion, config.img.explosion.key, 'explode', () => removeGameObj(explosion, poolManager, lightManager, collisionManager));
+    setAnimation(explosion, config.img.explosion.key, 'explode', () => game.releaseObj(explosion));
 
     sceneGraph.addObjSprite(explosion.sprite);
     lightManager.registerLightPointSprite(explosion.lightPoint);
@@ -334,15 +332,15 @@ function applyFireballMovement(fireball, collisionManager) {
     collisionManager.setPositionAndAngle(fireball.body, fireball.x, fireball.y, fireball.velocity.getAngleInRadian());
 }
 
-function updateAllFireballs(poolManager, gridStore, sceneGraph, lightManager, collisionManager, audioManager, config, deltaMS) {
+function updateAllFireballs(game, poolManager, gridStore, sceneGraph, lightManager, collisionManager, audioManager, config, deltaMS) {
     poolManager.forEachUsed(objectTypes.fireball, fireball => {
         calculateFireballVelocity(fireball, deltaMS);
         adjustFireballVelocityByTiles(fireball, gridStore);
 
         fireball.lifeTimeInMillis -= deltaMS;
         if(fireball.lifeTimeInMillis <= 0 || fireball.velocity.isZero()) {
-            removeGameObj(fireball, poolManager, lightManager, collisionManager);
-            createExplosion(fireball.x, fireball.y, poolManager, gridStore.getBorder(), sceneGraph, lightManager, collisionManager, audioManager, config);
+            game.releaseObj(fireball);
+            createExplosion(fireball.x, fireball.y, game, poolManager, gridStore.getBorder(), sceneGraph, lightManager, audioManager, config);
         } else {
             applyFireballMovement(fireball, collisionManager);
         }
@@ -389,8 +387,8 @@ function createSlime(globalPixelX, globalPixelY, chunk, poolManager, sceneGraph,
     collisionManager.registerBody(slime.body, objectTypes.slime);
 }
 
-function removeSlime(slime, poolManager, gridStore, lightManager, collisionManager) {
-    removeGameObj(slime, poolManager, lightManager, collisionManager);
+function removeSlime(slime, game, gridStore) {
+    game.releaseObj(slime);
     gridStore.getChunkByPixel(slime.x, slime.y)?.removeObj(slime, objectTypes.slime);
 }
 
@@ -461,10 +459,10 @@ function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
     slime.isJumping = isJumping;
 }
 
-function updateAllSlimes(poolManager, gridStore, lightManager, collisionManager, player, audioManager, config, deltaMS) {
+function updateAllSlimes(game, poolManager, gridStore, collisionManager, player, audioManager, config, deltaMS) {
     poolManager.forEachUsed(objectTypes.slime, slime => {
         if(slime.currentHealth <= 0 || !gridStore.getBorder().isPixelInBorder(slime.x, slime.y)) {
-            removeSlime(slime, poolManager, gridStore, lightManager, collisionManager);
+            removeSlime(slime, game, gridStore);
             return;
         }
 
@@ -636,12 +634,12 @@ function initChunkTileContainer(chunk, border, sceneGraph) {
     sceneGraph.addTileChunkContainer(chunk.tileSpritesContainer);
 }
 
-function removeChunksWithAllObjs(removedChunks, poolManager, lightManager, collisionManager) {
+function removeChunksWithAllObjs(removedChunks, game, poolManager) {
     for(let chunk of removedChunks) {
         chunk.tileSpritesContainer.removeFromParent();
         chunk.tileSpritesContainer.destroy({ children: false });
 
-        chunk.forEachObj((obj, objType) => removeGameObj(obj, poolManager, lightManager, collisionManager));
+        chunk.forEachObj((obj, objType) => game.releaseObj(obj));
         chunk.forEachTile((globalTileX, globalTileY, localTileXInChunk, localTileYInChunk, layerName, tile) => poolManager.release(tile.type, tile));
     }
 }
@@ -663,7 +661,7 @@ function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConv
     }
 }
 
-function recenterWorldOnPixel(pixelX, pixelY, gridStore, lightManager, collisionManager, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, config) {
+function recenterWorldOnPixel(pixelX, pixelY, game, gridStore, lightManager, collisionManager, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, config) {
     const result = gridStore.shiftCenterToPixel(pixelX, pixelY);
 
     for(let chunk of result.retainedChunks) {
@@ -674,7 +672,7 @@ function recenterWorldOnPixel(pixelX, pixelY, gridStore, lightManager, collision
         sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder);
         lightManager.setLightPointPosition(obj.lightPoint, obj.x, obj.y, result.newBorder);
     });
-    removeChunksWithAllObjs(result.removedChunks, poolManager, lightManager, collisionManager);
+    removeChunksWithAllObjs(result.removedChunks, game, poolManager);
     populateChunks(result.createdChunks, result.newBorder, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, collisionManager, config);
     findAllSeaShoreTiles(gridStore);
 }
@@ -867,14 +865,6 @@ function setAnimation(obj, spritesheetName, animationName, onComplete = null) {
     }
 }
 
-function removeGameObj(obj, poolManager, lightManager, collisionManager) {
-    obj.sprite?.removeFromParent();
-    obj.sprite?.stop?.();
-    lightManager.unregisterLightPointSprite(obj.lightPoint);
-    collisionManager.unregisterBody(obj.body);
-    poolManager.release(obj.type, obj);
-}
-
 class SceneGraph {
     constructor() {
         this.stage = new Container();
@@ -978,7 +968,7 @@ class Game {
 
     removeCurrentSession() {
         this.sceneManager.stopCurrentScene();
-        destroyPlayer(this.session.player, this.collisionManager, this.eventManager);
+        destroyPlayer(this.session.player, this);
         this.eventManager.clearAllEvents();
 
         this.session.calendar = null;
@@ -1015,6 +1005,14 @@ class Game {
         this.camera.followIfOutOfDeadZone(globalPixelX, globalPixelY);
         this.view.sceneGraph.applyCameraTransform(this.camera, border);
         this.lightManager.updateLightPointContainerTransform(this.camera, border);
+    }
+
+    releaseObj(obj) {
+        obj.sprite?.removeFromParent();
+        obj.sprite?.stop?.();
+        this.lightManager.unregisterLightPointSprite(obj.lightPoint);
+        this.collisionManager.unregisterBody(obj.body);
+        this.poolManager.release(obj.type, obj);
     }
 
 
@@ -1175,7 +1173,7 @@ class MainScene {
 
         //Регистрируем обработку коллизий
         this.game.collisionManager.registerHandler(objectTypes.fireball, objectTypes.slime, (fireball, slime) => {
-            handleFireballAndSlimeCollision(fireball, slime, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config);
+            handleFireballAndSlimeCollision(fireball, slime, this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config);
         });
         this.game.collisionManager.registerHandler(objectTypes.player, objectTypes.tomb, (player, tomb) => {
             const returnPoint = { x: tomb.x, y: tomb.y + this.game.config.player.bodyHeight + 10 };
@@ -1189,16 +1187,16 @@ class MainScene {
         //Обновляем модель
         this.game.session.calendar.addMs(ticker.deltaMS);
         updatePlayer(this.game.session.player, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
-        updateAllFireballs(this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
         spawnSlimes(this.game.session.calendar, this.spawnSlimeTimer, this.gridStore, this.game.poolManager, this.game.view.sceneGraph, this.game.collisionManager, this.game.config, ticker.deltaMS);
-        updateAllSlimes(this.game.poolManager, this.gridStore, this.game.lightManager, this.game.collisionManager, this.game.session.player, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updateAllSlimes(this.game, this.game.poolManager, this.gridStore, this.game.collisionManager, this.game.session.player, this.game.audioManager, this.game.config, ticker.deltaMS);
 
         //Поиск коллизий
         this.game.collisionManager.handleCollisions();
 
         //Подгружаем и выгружаем часть карты при необходимости
         if(this.gridStore.getBorder().checkDistanceToBorder(this.game.session.player.x, this.game.session.player.y, this.game.config.mainScene.grid.loadDistanceInChunk)) {
-            recenterWorldOnPixel(this.game.session.player.x, this.game.session.player.y, this.gridStore, this.game.lightManager, this.game.collisionManager, this.game.poolManager, this.mapGenerator, this.sizeUnitsConverter, this.game.session.noiseGenerator, this.game.view.sceneGraph, this.game.config);
+            recenterWorldOnPixel(this.game.session.player.x, this.game.session.player.y, this.game, this.gridStore, this.game.lightManager, this.game.collisionManager, this.game.poolManager, this.mapGenerator, this.sizeUnitsConverter, this.game.session.noiseGenerator, this.game.view.sceneGraph, this.game.config);
             this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
             repaintMinimap(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter);
         }
@@ -1230,9 +1228,9 @@ class MainScene {
     }
 
     stop() {
-        removeChunksWithAllObjs(this.gridStore.chunks, this.game.poolManager, this.game.lightManager, this.game.collisionManager);
-        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => removeGameObj(fireball, this.game.poolManager, this.game.lightManager, this.game.collisionManager));
-        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => removeGameObj(explosion, this.game.poolManager, this.game.lightManager, this.game.collisionManager));
+        removeChunksWithAllObjs(this.gridStore.chunks, this.game, this.game.poolManager);
+        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => this.game.releaseObj(explosion));
         destroyMinimap(this.minimap, this.game.eventManager);
 
         this.game.lightManager.disableAmbientLighting();
@@ -1328,7 +1326,7 @@ class TombScene {
         this.game.session.calendar.addMs(ticker.deltaMS);
 
         updatePlayer(this.game.session.player, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
-        updateAllFireballs(this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
 
         this.game.collisionManager.handleCollisions();
 
@@ -1346,9 +1344,9 @@ class TombScene {
     }
 
     stop() {
-        removeChunksWithAllObjs(this.gridStore.chunks, this.game.poolManager, this.game.lightManager, this.game.collisionManager);
-        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => removeGameObj(fireball, this.game.poolManager, this.game.lightManager, this.game.collisionManager));
-        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => removeGameObj(explosion, this.game.poolManager, this.game.lightManager, this.game.collisionManager));
+        removeChunksWithAllObjs(this.gridStore.chunks, this.game, this.game.poolManager);
+        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => this.game.releaseObj(explosion));
 
         this.game.lightManager.disableDungeonLighting();
         this.game.collisionManager.unregisterAllBodies();
