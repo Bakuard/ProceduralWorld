@@ -563,18 +563,18 @@ function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
 }
 
 
-function createTile(localTileX, localTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter, sceneGraph) {
+function createTile(globalTileX, globalTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter, sceneGraph) {
     const tile = poolManager.acquire(tileType, () => ({
         type: tileType,
         sprite: new Sprite()
     }));
-    const leftTilePixel = sizeUnitsConverter.leftPixelOfTile(localTileX);
-    const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileY);
-    tile.x = chunk.pixelLeft + leftTilePixel;
-    tile.y = chunk.pixelTop + topTilePixel;
+    tile.x = sizeUnitsConverter.leftPixelOfTile(globalTileX);
+    tile.y = sizeUnitsConverter.topPixelOfTile(globalTileY);
     tile.layer = layerName;
     tile.sprite.texture = texture;
 
+    const localTileX = globalTileX - chunk.tileLeft;
+    const localTileY = globalTileY - chunk.tileTop;
     sceneGraph.addTileSprite(chunk.tileSpritesContainer, tile.sprite, localTileX, localTileY, sizeUnitsConverter);
     chunk.setTile(localTileX, localTileY, layerName, tile);
 }
@@ -640,7 +640,7 @@ function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConv
 
         const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
 
-        for(const tile of tiles) createTile(tile.localTileX, tile.localTileY, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter, sceneGraph);
+        for(const tile of tiles) createTile(tile.globalTileX, tile.globalTileY, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter, sceneGraph);
         for(const treeMeta of trees) createTree(treeMeta, chunk, poolManager, border, sceneGraph);
         if(dungeonEntrance && dungeonEntrance.dungeonType === objectTypes.tomb) createDungeonEntrance(dungeonEntrance, chunk, poolManager, border, sceneGraph, collisionManager, config);
 
@@ -1142,6 +1142,45 @@ class DebugGraphics {
 }
 
 
+const tileLayersComposition = {
+    createTileLayers(layersMeta, gridStore, sceneGraph, onCreateTile) {
+        const border = gridStore.getBorder();
+        for(const chunk of gridStore.chunks) {
+            chunk.tileSpritesContainer = sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
+
+            for(const layerMeta of layersMeta) {
+                tileLayersComposition.createTiledLayerInChunk(layerMeta, chunk, onCreateTile);
+            }
+        }
+    },
+
+
+    createTiledLayerInChunk(layerMeta, chunk, onCreateTile) {
+        chunk.forEachTileCoords((globalTileX, globalTileY) => {
+            if(globalTileX < 0 || globalTileX >= layerMeta.layerData.widthInTile || globalTileY < 0 || globalTileY >= layerMeta.layerData.heightInTile) return;
+
+            const gid = layerMeta.layerData.tiles[globalTileX + globalTileY * layerMeta.layerData.widthInTile];
+            if(gid == null) return;
+
+            const texture = tileLayersComposition.getOrCreateTiledFrameTexture(layerMeta.layerData.frames[gid]);
+            onCreateTile(globalTileX, globalTileY, chunk, layerMeta, texture);
+        });
+    },
+
+    getOrCreateTiledFrameTexture(frameData) {
+        const cacheKey = `${frameData.tilesetName}_${frameData.tileTextureLeft}_${frameData.tileTextureTop}_${frameData.tileTextureWidth}_${frameData.tileTextureHeight}`;
+        let texture = Assets.cache.get(cacheKey);
+        if(!texture) {
+            const tilesetTexture = Assets.get(frameData.tilesetName);
+            const frame = new Rectangle(frameData.tileTextureLeft, frameData.tileTextureTop, frameData.tileTextureWidth, frameData.tileTextureHeight);
+            texture = new Texture({ source: tilesetTexture.source, frame });
+            Assets.cache.set(cacheKey, texture);
+        }
+        return texture;
+    }
+}
+
+
 class MainScene {
     constructor(game, playerSpawnPoint = null) {
         this.game = game;
@@ -1278,11 +1317,15 @@ class TombScene {
         const spawnPointsLayer = this.game.tiledParser.getObjLayerThenGroup('tombMap', 'spawn_points_layer', 'name');
         const exitLayer = this.game.tiledParser.getObjLayer('tombMap', 'exit_layer');
 
-        this.#createTileLayers([
+        const layersMeta = [
             { layerData: floorLayer, tileType: objectTypes.tombFloorTile, layerName: tileLayers.ground },
             { layerData: wallsLayer, tileType: objectTypes.tombWallTile, layerName: tileLayers.wall },
             { layerData: wallsDecorLayer, tileType: objectTypes.tombWallDecorTile, layerName: tileLayers.wallDecor }
-        ], this.gridStore, this.game.poolManager, this.sizeUnitsConverter);
+        ];
+        tileLayersComposition.createTileLayers(layersMeta, this.gridStore, this.game.view.sceneGraph,
+            (globalTileX, globalTileY, chunk, layerMeta, texture) => {
+            createTile(globalTileX, globalTileY, layerMeta.tileType, layerMeta.layerName, texture, chunk, this.game.poolManager, this.sizeUnitsConverter, this.game.view.sceneGraph);
+        });
 
         const { mapWidthInPixel, mapHeightInPixel, scaleX, scaleY } = this.#calcMapMetrics(floorLayer);
 
@@ -1369,40 +1412,6 @@ class TombScene {
             scaleX: tileWidthInPixels / baseLayer.tileWidthInPixel,
             scaleY: tileHeightInPixels / baseLayer.tileHeightInPixel
         };
-    }
-
-    #getOrCreateTiledFrameTexture(frameData) {
-        const cacheKey = `${frameData.tilesetName}_${frameData.tileTextureLeft}_${frameData.tileTextureTop}_${frameData.tileTextureWidth}_${frameData.tileTextureHeight}`;
-        let texture = Assets.cache.get(cacheKey);
-        if(!texture) {
-            const tilesetTexture = Assets.get(frameData.tilesetName);
-            const frame = new Rectangle(frameData.tileTextureLeft, frameData.tileTextureTop, frameData.tileTextureWidth, frameData.tileTextureHeight);
-            texture = new Texture({ source: tilesetTexture.source, frame });
-            Assets.cache.set(cacheKey, texture);
-        }
-        return texture;
-    }
-
-    #createTiledLayerInChunk(tileLayerData, tileType, layerName, chunk, poolManager, sizeUnitsConverter) {
-        chunk.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
-            if(globalTileX < 0 || globalTileX >= tileLayerData.widthInTile || globalTileY < 0 || globalTileY >= tileLayerData.heightInTile) return;
-
-            const gid = tileLayerData.tiles[globalTileX + globalTileY * tileLayerData.widthInTile];
-            if(gid == null) return;
-
-            const texture = this.#getOrCreateTiledFrameTexture(tileLayerData.frames[gid]);
-            createTile(localTileX, localTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter, this.game.view.sceneGraph);
-        });
-    }
-
-    #createTileLayers(layersMeta, gridStore, poolManager, sizeUnitsConverter) {
-        for(let chunk of this.gridStore.chunks) {
-            chunk.tileSpritesContainer = this.game.view.sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, this.gridStore.getBorder());
-
-            for(const layerMeta of layersMeta) {
-                this.#createTiledLayerInChunk(layerMeta.layerData, layerMeta.tileType, layerMeta.layerName, chunk, poolManager, sizeUnitsConverter);
-            }
-        }
     }
 
     #createTombExit(globalPixelX, globalPixelY, width, height, poolManager, collisionManager) {
