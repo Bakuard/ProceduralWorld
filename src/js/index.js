@@ -1260,14 +1260,10 @@ class TombScene {
 
         this.sizeUnitsConverter = null;
         this.gridStore = null;
-        this.mapWidthInPixel = 0;
-        this.mapHeightInPixel = 0;
     }
 
     start() {
-        this.sizeUnitsConverter = new SizeUnitsConverter(this.game.config.tombScene.sizeUnitsConverter);
-        const border = new Border(this.sizeUnitsConverter);
-        this.gridStore = new GridStore(border);
+        this.#initGrid(this.game.config.tombScene.sizeUnitsConverter);
 
         const floorLayer = this.game.tiledParser.getTileLayer('tombMap', 'floor_layer');
         const wallsLayer = this.game.tiledParser.getTileLayer('tombMap', 'walls/walls_layer');
@@ -1275,29 +1271,23 @@ class TombScene {
         const spawnPointsLayer = this.game.tiledParser.getObjLayerThenGroup('tombMap', 'spawn_points_layer', 'name');
         const exitLayer = this.game.tiledParser.getObjLayer('tombMap', 'exit_layer');
 
-        this.mapWidthInPixel = floorLayer.mapWidthInTile * this.sizeUnitsConverter.tileWidthInPixels();
-        this.mapHeightInPixel = floorLayer.mapHeightInTile * this.sizeUnitsConverter.tileHeightInPixels();
+        this.#createTileLayers([
+            { layerData: floorLayer, tileType: objectTypes.tombFloorTile, layerName: tileLayers.ground },
+            { layerData: wallsLayer, tileType: objectTypes.tombWallTile, layerName: tileLayers.wall },
+            { layerData: wallsDecorLayer, tileType: objectTypes.tombWallDecorTile, layerName: tileLayers.wallDecor }
+        ], this.gridStore, this.game.poolManager, this.sizeUnitsConverter);
 
-        const scaleX = this.sizeUnitsConverter.tileWidthInPixels() / floorLayer.tileWidthInPixel;
-        const scaleY = this.sizeUnitsConverter.tileHeightInPixels() / floorLayer.tileHeightInPixel;
+        const { mapWidthInPixel, mapHeightInPixel, scaleX, scaleY } = this.#calcMapMetrics(floorLayer);
 
         const playerSpawnPoint = spawnPointsLayer.objectsMap['player'][0];
         const spawnX = playerSpawnPoint.left * scaleX;
         const spawnY = playerSpawnPoint.top * scaleY;
         placePlayerInScene(this.game.session.player, spawnX, spawnY, this.game.collisionManager, this.game.config);
         this.game.camera
-            .setBounds(0, 0, this.mapWidthInPixel, this.mapHeightInPixel)
+            .setBounds(0, 0, mapWidthInPixel, mapHeightInPixel)
             .centerOn(spawnX, spawnY);
 
         this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
-
-        for(let chunk of this.gridStore.chunks) {
-            initChunkTileContainer(chunk, this.gridStore.getBorder(), this.game.view.sceneGraph);
-
-            this.#createTiledLayerInChunk(floorLayer, objectTypes.tombFloorTile, tileLayers.ground, chunk, this.game.poolManager, this.sizeUnitsConverter);
-            this.#createTiledLayerInChunk(wallsLayer, objectTypes.tombWallTile, tileLayers.wall, chunk, this.game.poolManager, this.sizeUnitsConverter);
-            this.#createTiledLayerInChunk(wallsDecorLayer, objectTypes.tombWallDecorTile, tileLayers.wallDecor, chunk, this.game.poolManager, this.sizeUnitsConverter);
-        }
 
         for(const exit of exitLayer.objects) {
             this.#createTombExit(
@@ -1357,6 +1347,23 @@ class TombScene {
     }
 
 
+    #initGrid(sizeUnitsConverterConfig) {
+        this.sizeUnitsConverter = new SizeUnitsConverter(sizeUnitsConverterConfig);
+        const border = new Border(this.sizeUnitsConverter);
+        this.gridStore = new GridStore(border);
+    }
+
+    #calcMapMetrics(baseLayer) {
+        const tileWidthInPixels = this.sizeUnitsConverter.tileWidthInPixels();
+        const tileHeightInPixels = this.sizeUnitsConverter.tileHeightInPixels();
+        return {
+            mapWidthInPixel: baseLayer.mapWidthInTile * tileWidthInPixels,
+            mapHeightInPixel: baseLayer.mapHeightInTile * tileHeightInPixels,
+            scaleX: tileWidthInPixels / baseLayer.tileWidthInPixel,
+            scaleY: tileHeightInPixels / baseLayer.tileHeightInPixel
+        };
+    }
+
     #getOrCreateTiledFrameTexture(frameData) {
         const cacheKey = `${frameData.tilesetName}_${frameData.tileTextureLeft}_${frameData.tileTextureTop}_${frameData.tileTextureWidth}_${frameData.tileTextureHeight}`;
         let texture = Assets.cache.get(cacheKey);
@@ -1380,6 +1387,17 @@ class TombScene {
             createTile(localTileX, localTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter);
         });
     }
+
+    #createTileLayers(layersMeta, gridStore, poolManager, sizeUnitsConverter) {
+        for(let chunk of this.gridStore.chunks) {
+            initChunkTileContainer(chunk, this.gridStore.getBorder(), this.game.view.sceneGraph);
+
+            for(const layerMeta of layersMeta) {
+                this.#createTiledLayerInChunk(layerMeta.layerData, layerMeta.tileType, layerMeta.layerName, chunk, poolManager, sizeUnitsConverter);
+            }
+        }
+    }
+
 
     #createTombExit(globalPixelX, globalPixelY, width, height, poolManager, collisionManager) {
         const tombExit = poolManager.acquire(objectTypes.tombExit, () => {
