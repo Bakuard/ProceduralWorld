@@ -563,7 +563,7 @@ function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
 }
 
 
-function createTile(localTileX, localTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter) {
+function createTile(localTileX, localTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter, sceneGraph) {
     const tile = poolManager.acquire(tileType, () => ({
         type: tileType,
         sprite: new Sprite()
@@ -574,10 +574,8 @@ function createTile(localTileX, localTileY, tileType, layerName, texture, chunk,
     tile.y = chunk.pixelTop + topTilePixel;
     tile.layer = layerName;
     tile.sprite.texture = texture;
-    tile.sprite.setSize(sizeUnitsConverter.tileWidthInPixels(), sizeUnitsConverter.tileHeightInPixels());
-    tile.sprite.position.set(leftTilePixel, topTilePixel);
 
-    chunk.tileSpritesContainer.addChild(tile.sprite);
+    sceneGraph.addTileSprite(chunk.tileSpritesContainer, tile.sprite, localTileX, localTileY, sizeUnitsConverter);
     chunk.setTile(localTileX, localTileY, layerName, tile);
 }
 
@@ -627,31 +625,22 @@ function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, 
     collisionManager.registerBody(dungeonEntrance.body, dungeonEntrance.type);
 }
 
-function initChunkTileContainer(chunk, border, sceneGraph) {
-    chunk.tileSpritesContainer = new Container();
-    chunk.tileSpritesContainer.cullable = true;
-    sceneGraph.setTileChunkPosition(chunk.tileSpritesContainer, chunk.chunkX, chunk.chunkY, border);
-    sceneGraph.addTileChunkContainer(chunk.tileSpritesContainer);
-}
-
 function removeChunksWithAllObjs(removedChunks, game, poolManager) {
     for(let chunk of removedChunks) {
-        chunk.tileSpritesContainer.removeFromParent();
-        chunk.tileSpritesContainer.destroy({ children: false });
-
-        chunk.forEachObj((obj, objType) => game.releaseObj(obj));
+        game.view.sceneGraph.destroyTileChunkContainer(chunk.tileSpritesContainer);
         chunk.forEachTile((globalTileX, globalTileY, localTileXInChunk, localTileYInChunk, layerName, tile) => poolManager.release(tile.type, tile));
+        chunk.forEachObj((obj, objType) => game.releaseObj(obj));
     }
 }
 
 function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, collisionManager, config) {
     const mapGenerationOutput = {};
     for(let chunk of chunks) {
-        initChunkTileContainer(chunk, border, sceneGraph);
+        chunk.tileSpritesContainer = sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
 
         const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
 
-        for(const tile of tiles) createTile(tile.localTileX, tile.localTileY, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter);
+        for(const tile of tiles) createTile(tile.localTileX, tile.localTileY, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter, sceneGraph);
         for(const treeMeta of trees) createTree(treeMeta, chunk, poolManager, border, sceneGraph);
         if(dungeonEntrance && dungeonEntrance.dungeonType === objectTypes.tomb) createDungeonEntrance(dungeonEntrance, chunk, poolManager, border, sceneGraph, collisionManager, config);
 
@@ -665,7 +654,7 @@ function recenterWorldOnPixel(pixelX, pixelY, game, gridStore, lightManager, col
     const result = gridStore.shiftCenterToPixel(pixelX, pixelY);
 
     for(let chunk of result.retainedChunks) {
-        sceneGraph.setTileChunkPosition(chunk.tileSpritesContainer, chunk.chunkX, chunk.chunkY, result.newBorder);
+        sceneGraph.setPositionOfTileChunkContainer(chunk.tileSpritesContainer, chunk.chunkX, chunk.chunkY, result.newBorder);
         chunk.forEachObj((obj, objType) => sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder));
     }
     poolManager.forEachUsed(objectTypes.explosion, obj => {
@@ -878,15 +867,33 @@ class SceneGraph {
         this.stage.addChild(this.gameObjects, this.overlayLayer);
     }
 
-    addTileChunkContainer(container) {
+    createTileChunkContainer(chunkX, chunkY, border) {
+        const container = new Container();
+        container.cullable = true;
+        this.setPositionOfTileChunkContainer(container, chunkX, chunkY, border);
         this.allTileSpritesContainer.addChild(container);
+        return container;
     }
 
-    setTileChunkPosition(container, chunkX, chunkY, border) {
+    destroyTileChunkContainer(container) {
+        container?.removeFromParent();
+        container?.destroy({ children: false });
+    }
+
+    setPositionOfTileChunkContainer(container, chunkX, chunkY, border) {
         const localLeftOfChunk = border.localLeftPixelOfChunkFromGlobalChunkX(chunkX);
         const localTopOfChunk = border.localTopPixelOfChunkFromGlobalChunkY(chunkY);
         container.position.set(localLeftOfChunk, localTopOfChunk);
     }
+
+    addTileSprite(chunkContainer, sprite, localTileX, localTileY, sizeUnitsConverter) {
+        const leftTilePixel = sizeUnitsConverter.leftPixelOfTile(localTileX);
+        const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileY);
+        sprite.setSize(sizeUnitsConverter.tileWidthInPixels(), sizeUnitsConverter.tileHeightInPixels());
+        sprite.position.set(leftTilePixel, topTilePixel);
+        chunkContainer.addChild(sprite);
+    }
+
 
     addObjSprite(sprite) {
         this.objectsSpriteContainer.addChild(sprite);
@@ -898,6 +905,7 @@ class SceneGraph {
         sprite.position.set(localX, localY);
         sprite.zIndex = y + zIndexOffset;
     }
+
 
     addWorldDebugGraphics(graphics) {
         this.debugLayer.addChild(graphics);
@@ -1059,7 +1067,7 @@ class Game {
         this.view.domContainer = document.querySelector('#game-canvas-container');
         this.view.renderer = await this.#createRenderer(this.view.domContainer);
         this.view.sceneGraph = new SceneGraph();
-        this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph, this.collisionManager);
+        this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph);
 
         this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);
         this.eventManager.registerInbox('Camera', 'scaleWorld');
@@ -1102,16 +1110,15 @@ class Game {
 
 
 class DebugGraphics {
-    constructor(sceneGraph, collisionManager) {
-        this.collisionManager = collisionManager;
+    constructor(sceneGraph) {
         this.physicsGraphics = new Graphics();
         sceneGraph.addWorldDebugGraphics(this.physicsGraphics);
     }
 
-    drawAllPhysicsBodies(border) {
+    drawAllPhysicsBodies(border, collisionManager) {
         this.physicsGraphics.clear().setStrokeStyle({ width: 2, color: 0x00ff00 });
 
-        this.collisionManager.forEachRegisteredBody(body => {
+        collisionManager.forEachRegisteredBody(body => {
             const width = body.bounds.max.x - body.bounds.min.x;
             const height = body.bounds.max.y - body.bounds.min.y;
 
@@ -1384,20 +1391,19 @@ class TombScene {
             if(gid == null) return;
 
             const texture = this.#getOrCreateTiledFrameTexture(tileLayerData.frames[gid]);
-            createTile(localTileX, localTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter);
+            createTile(localTileX, localTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter, this.game.view.sceneGraph);
         });
     }
 
     #createTileLayers(layersMeta, gridStore, poolManager, sizeUnitsConverter) {
         for(let chunk of this.gridStore.chunks) {
-            initChunkTileContainer(chunk, this.gridStore.getBorder(), this.game.view.sceneGraph);
+            chunk.tileSpritesContainer = this.game.view.sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, this.gridStore.getBorder());
 
             for(const layerMeta of layersMeta) {
                 this.#createTiledLayerInChunk(layerMeta.layerData, layerMeta.tileType, layerMeta.layerName, chunk, poolManager, sizeUnitsConverter);
             }
         }
     }
-
 
     #createTombExit(globalPixelX, globalPixelY, width, height, poolManager, collisionManager) {
         const tombExit = poolManager.acquire(objectTypes.tombExit, () => {
