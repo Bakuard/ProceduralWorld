@@ -45,6 +45,14 @@ export class CollisionManager {
         this.setPosition(body, x, y);
     }
 
+    getWidth(body) {
+        return body.bounds.max.x - body.bounds.min.x;
+    }
+
+    getHeight(body) {
+        return body.bounds.max.y - body.bounds.min.y;
+    }
+
 
     registerBody(body, groupName) {
         const wasAdded = this.allPhysicsBodies.addLast(body);

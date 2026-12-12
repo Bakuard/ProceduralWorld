@@ -124,10 +124,10 @@ function calculatePlayerVelocity(player, eventManager, deltaMS) {
     player.velocity.scaleBy(player.speed * (deltaMS / 1000));
 }
 
-function adjustPlayerVelocityByTiles(player, gridStore, config) {
+function adjustPlayerVelocityByTiles(player, gridStore, collisionManager) {
     if(player.velocity.isZero()) return;
 
-    const halfWidth = config.player.bodyWidth / 2;
+    const halfWidth = collisionManager.getWidth(player.body) / 2;
     const nextX = player.x + player.velocity.x;
     const nextY = player.y + player.velocity.y;
 
@@ -221,7 +221,7 @@ function updatePlayerMoveSounds(player, gridStore, audioManager, config) {
 
 function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, poolManager, sceneGraph, lightManager, audioManager, config, deltaMS) {
     calculatePlayerVelocity(player, eventManager, deltaMS);
-    adjustPlayerVelocityByTiles(player, gridStore, config);
+    adjustPlayerVelocityByTiles(player, gridStore, collisionManager);
     applyPlayerMovement(player, collisionManager, config, deltaMS);
     updatePlayerMoveSounds(player, gridStore, audioManager, config);
     playerAttack(player, eventManager, calendar, camera, poolManager, sceneGraph, lightManager, collisionManager, audioManager, config);
@@ -1119,8 +1119,8 @@ class DebugGraphics {
         this.physicsGraphics.clear().setStrokeStyle({ width: 2, color: 0x00ff00 });
 
         collisionManager.forEachRegisteredBody(body => {
-            const width = body.bounds.max.x - body.bounds.min.x;
-            const height = body.bounds.max.y - body.bounds.min.y;
+            const width = collisionManager.getWidth(body);
+            const height = collisionManager.getHeight(body);
 
             if(body.circleRadius > 0) {
                 const centerX = body.bounds.min.x + width / 2;
@@ -1262,7 +1262,7 @@ class MainScene {
         updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
-        //this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder());
+        this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
 
         //Отрисовываем игровой мир
         this.game.view.renderer.render(this.game.view.sceneGraph.stage);
