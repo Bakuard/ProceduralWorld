@@ -1,5 +1,5 @@
 {
-    "activeFile": "tomb.json",
+    "activeFile": "",
     "expandedProjectPaths": [
     ],
     "file.lastUsedOpenFilter": "All Files (*)",
@@ -110,7 +110,6 @@
     "map.tileHeight": 60,
     "map.tileWidth": 60,
     "openFiles": [
-        "tomb.json"
     ],
     "project": "GeneratedWorld.tiled-project",
     "recentFiles": [

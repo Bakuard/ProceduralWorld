@@ -89,7 +89,6 @@ export class GridStore {
     }
 }
 
-
 export class Chunk {
     constructor(sizeUnitsConverter, chunkX, chunkY) {
         this.chunkY = chunkY;
