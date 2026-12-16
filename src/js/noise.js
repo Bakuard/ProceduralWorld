@@ -1,12 +1,14 @@
 import * as MathUtil from './mathUtil';
 
 export class NoiseGenerator {
+    #seed;
+
     constructor(seed) {
-        this.seed = seed ?? MathUtil.randomIntegerInRange(0, 1_000_000);
+        this.#seed = seed ?? MathUtil.randomIntegerInRange(0, 1_000_000);
     }
 
     noise(x, y, salt = 0) {
-        let n = x * 374761393 + y * 668265263 + (this.seed + salt) * 144665633;
+        let n = x * 374761393 + y * 668265263 + (this.#seed + salt) * 144665633;
         n = Math.imul(n ^ (n >>> 13), 1274126177);
         n = n ^ (n >>> 16);
         return (n >>> 0) / 4294967296;
@@ -21,6 +23,10 @@ export class NoiseGenerator {
             amplitude *= persistence;
         }
         return result / max;
+    }
+
+    getSeed() {
+        return this.#seed;
     }
 
 

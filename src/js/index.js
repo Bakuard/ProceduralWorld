@@ -228,15 +228,8 @@ function updatePlayer(player, eventManager, gridStore, collisionManager, calenda
     recoverEnergy(player, config, deltaMS);
 }
 
-function checkGameOver(player, uiManager, game) {
-    if(player.energy.receivedDamaged === player.energy.maxEnergy) {
-        game.removeCurrentSession();
-
-        uiManager.showGameOverModal(() => {
-            uiManager.hideGameOverModal();
-            game.startNewSession();
-        });
-    }
+function checkGameOver(player, game) {
+    if(player.energy.receivedDamaged === player.energy.maxEnergy) game.gameOver();
 }
 
 
@@ -947,6 +940,7 @@ class Game {
         };
 
         this.session = {
+            seed: null,
             calendar: null,
             player: null,
             noiseGenerator: null
@@ -967,9 +961,9 @@ class Game {
         this.#initialized = true;
     }
 
-    startNewSession() {
+    startNewSession(seed) {
         this.session.calendar = new Calendar(this.config.time);
-        this.session.noiseGenerator = new NoiseGenerator(this.config.mapGenerator.seed);
+        this.session.noiseGenerator = new NoiseGenerator(seed);
         this.session.player = createPlayer(0, 0, this.collisionManager, this.eventManager, this.view.sceneGraph, this.config);
         this.sceneManager.startScene(new MainScene(this));
     }
@@ -978,6 +972,8 @@ class Game {
         this.sceneManager.stopCurrentScene();
         destroyPlayer(this.session.player, this);
         this.eventManager.clearAllEvents();
+        this.view.debugGraphics.clear();
+        this.view.renderer.render(this.view.sceneGraph.stage);
 
         this.session.calendar = null;
         this.session.noiseGenerator = null;
@@ -986,8 +982,10 @@ class Game {
 
     pauseOrResumeGame() {
         if(this.sceneManager.isCurrentSceneRunning()) {
+            const currentSeed = this.session.noiseGenerator.getSeed();
             this.sceneManager.pauseCurrentScene();
             this.uiManager.showGamePauseModal(
+                currentSeed,
                 () => {
                     this.uiManager.hideGamePauseModal();
                     this.sceneManager.resumeCurrentScene();
@@ -996,7 +994,20 @@ class Game {
                 () => {
                     this.uiManager.hideGamePauseModal();
                     this.removeCurrentSession();
-                    this.startNewSession();
+                    this.startNewSession(currentSeed);
+                },
+                () => {
+                    this.uiManager.hideGamePauseModal();
+                    this.uiManager.hideHud();
+                    this.removeCurrentSession();
+                    this.uiManager.showMainMenu(
+                        this.getNewSeed(),
+                        seed => {
+                            this.uiManager.hideMainMenu();
+                            this.uiManager.showHud();
+                            this.startNewSession(seed);
+                        }
+                    );
                 });
             this.audioManager.pauseAll();
         } else if(this.sceneManager.isCurrentScenePaused()) {
@@ -1004,6 +1015,34 @@ class Game {
             this.sceneManager.resumeCurrentScene();
             this.audioManager.resumeAll();
         }
+    }
+
+    gameOver() {
+        const currentSeed = this.session.noiseGenerator.getSeed();
+        this.removeCurrentSession();
+        this.uiManager.showGameOverModal(
+            currentSeed,
+            () => {
+                this.uiManager.hideGameOverModal();
+                this.startNewSession(currentSeed);
+            },
+            () => {
+                this.uiManager.hideGameOverModal();
+                this.uiManager.hideHud();
+                this.uiManager.showMainMenu(
+                    this.getNewSeed(),
+                    seed => {
+                        this.uiManager.hideMainMenu();
+                        this.uiManager.showHud();
+                        this.startNewSession(seed);
+                    }
+                );
+            }
+        );
+    }
+
+    getNewSeed() {
+        return game.config.mapGenerator.seed ?? MathUtil.randomIntegerInRange(0, 1_000_000);
     }
 
     updateCamera(border, globalPixelX, globalPixelY) {
@@ -1262,7 +1301,7 @@ class MainScene {
         updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
-        this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
+        //this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
 
         //Отрисовываем игровой мир
         this.game.view.renderer.render(this.game.view.sceneGraph.stage);
@@ -1270,7 +1309,7 @@ class MainScene {
         //Отрисовываем UI
         updateHUD(this.game.uiManager, this.game.session.player);
 
-        checkGameOver(this.game.session.player, this.game.uiManager, this.game);
+        checkGameOver(this.game.session.player, this.game);
     }
 
     stop() {
@@ -1380,7 +1419,7 @@ class TombScene {
 
         updateHUD(this.game.uiManager, this.game.session.player);
 
-        checkGameOver(this.game.session.player, this.game.uiManager, this.game);
+        checkGameOver(this.game.session.player, this.game);
     }
 
     stop() {
@@ -1433,5 +1472,11 @@ class TombScene {
 
 const game = new Game();
 game.init()
-    .then(() => game.startNewSession())
+    .then(() => game.uiManager.showMainMenu(
+        game.getNewSeed(),
+        seed => {
+            game.uiManager.hideMainMenu();
+            game.uiManager.showHud();
+            game.startNewSession(seed);
+        }))
     .catch(error => console.error('Failed to start game:', error));

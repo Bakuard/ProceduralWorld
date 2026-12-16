@@ -33,6 +33,25 @@ canvas {
     box-sizing: content-box;
 }
 
+.world-seed-input {
+    padding: 10px 24px;
+    font-size: 18px;
+    width: 250px;
+    text-align: center;
+}
+
+.world-seed-input:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+.world-seed-input.invalid,
+.world-seed-input.invalid:focus {
+    border-color: #e53935;
+    background-color: #ffd6d6;
+    box-shadow: 0 0 0 2px rgba(229, 57, 53, 0.5);
+}
+
 /* UI. Main Menu */
 .main-menu {
     position: absolute;
@@ -43,13 +62,6 @@ canvas {
     justify-content: center;
     align-items: center;
     background: #1e1e24;
-}
-
-.world-seed-input {
-    padding: 10px 24px;
-    font-size: 18px;
-    width: 250px;
-    text-align: center;
 }
 
 /* UI. Modal */

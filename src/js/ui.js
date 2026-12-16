@@ -1,13 +1,16 @@
 export class UIManager {
     constructor() {
-        this.availableEnergy = document.querySelector('.energy-bar-available-energy');
-        this.receivedDamage = document.querySelector('.energy-bar-damaged');
-        this.tiredness = document.querySelector('.energy-bar-tiredness');
+        this.gameHud = document.querySelector('#game-hud');
+        this.availableEnergy = this.gameHud.querySelector('.energy-bar-available-energy');
+        this.receivedDamage = this.gameHud.querySelector('.energy-bar-damaged');
+        this.tiredness = this.gameHud.querySelector('.energy-bar-tiredness');
         this.lastEnergyPercent = -1;
         this.lastDamagePercent = -1;
 
         this.gameOverModal = document.querySelector('#game-over');
         this.gamePauseModal = document.querySelector('#game-pause');
+
+        this.mainMenu = document.querySelector('#main-menu');
     }
 
     /* HUD */
@@ -30,47 +33,102 @@ export class UIManager {
         }
     }
 
+    showHud() {
+        this.gameHud.classList.remove('hidden');
+    }
+
+    hideHud() {
+        this.gameHud.classList.add('hidden');
+    }
+
 
     /* UI */
 
-    showGameOverModal(onRestart) {
-        this.#prepareGameModal(this.gameOverModal);
+    showGameOverModal(worldSeed, onRestart, onMainMenu) {
+        this.#prepareUiScreen(this.gameOverModal);
         this.#prepareGameModalButton(this.gameOverModal, 'restart', onRestart);
+        this.#prepareGameModalButton(this.gameOverModal, 'go-to-main-menu', onMainMenu);
+
+        const worldSeedInput = this.gameOverModal.querySelector(`.world-seed-input`);
+        worldSeedInput.value = worldSeed;
     }
 
     hideGameOverModal() {
-        this.#hideGameModal(this.gameOverModal);
+        this.#hideUiScreen(this.gameOverModal);
     }
 
-    showGamePauseModal(onResume, onRestart) {
-        this.#prepareGameModal(this.gamePauseModal);
+    showGamePauseModal(worldSeed, onResume, onRestart, onMainMenu) {
+        this.#prepareUiScreen(this.gamePauseModal);
         this.#prepareGameModalButton(this.gamePauseModal, 'restart', onRestart);
         this.#prepareGameModalButton(this.gamePauseModal, 'resume', onResume);
+        this.#prepareGameModalButton(this.gamePauseModal, 'go-to-main-menu', onMainMenu);
+
+        const worldSeedInput = this.gamePauseModal.querySelector(`.world-seed-input`);
+        worldSeedInput.value = worldSeed;
     }
 
     hideGamePauseModal() {
-        this.#hideGameModal(this.gamePauseModal);
+        this.#hideUiScreen(this.gamePauseModal);
+    }
+
+    showMainMenu(seedFromConfig, onStart) {
+        this.#prepareUiScreen(this.mainMenu);
+        const signal = this.mainMenu.abortController.signal;
+        const startNewWorldButton = this.mainMenu.querySelector(`.ui-btn[data-action="start"]`);
+        const worldSeedInput = this.mainMenu.querySelector(`.world-seed-input`);
+        worldSeedInput.classList.remove('invalid');
+        worldSeedInput.value = seedFromConfig;
+
+        worldSeedInput.addEventListener('input', () => {
+            worldSeedInput.classList.remove('invalid');
+        }, { signal });
+
+        startNewWorldButton.addEventListener('click', event => {
+            event.stopPropagation();
+
+            const seed = this.#parseWorldSeed(worldSeedInput.value);
+            if(seed === null) {
+                worldSeedInput.classList.add('invalid');
+                return;
+            }
+
+            worldSeedInput.classList.remove('invalid');
+            onStart(seed);
+        }, { signal });
+    }
+
+    hideMainMenu() {
+        this.#hideUiScreen(this.mainMenu);
     }
 
 
-    #prepareGameModal(modal) {
-        modal.abortController?.abort();
+    #parseWorldSeed(rawValue) {
+        const trimmed = rawValue.trim();
+        if(!/^\d+$/.test(trimmed)) return null;
 
-        modal.abortController = new AbortController();
-        modal.classList.remove('hidden');
-        modal.addEventListener('click', event => event.stopPropagation(), { signal: modal.abortController.signal });
+        const seed = Number(trimmed);
+        return seed >= 0 && seed <= 1_000_000 ? seed : null;
+    }
+
+
+    #prepareUiScreen(container) {
+        container.abortController?.abort();
+
+        container.abortController = new AbortController();
+        container.classList.remove('hidden');
+        container.addEventListener('click', event => event.stopPropagation(), { signal: container.abortController.signal });
     }
 
     #prepareGameModalButton(modal, actionName, callback) {
-        const modalButton = modal.querySelector(`.game-modal-btn[data-action="${actionName}"]`);
+        const modalButton = modal.querySelector(`.ui-btn[data-action="${actionName}"]`);
         modalButton.addEventListener('click', event => {
             event.stopPropagation();
             callback();
         }, { once: true, signal: modal.abortController.signal });
     }
 
-    #hideGameModal(modal) {
-        modal.classList.add('hidden');
-        modal.abortController?.abort();
+    #hideUiScreen(container) {
+        container.classList.add('hidden');
+        container.abortController?.abort();
     }
 }
