@@ -1,115 +1,118 @@
-export function SizeUnitsConverter(sizeUnitsConverterConfig) {
-    this.tileWidth = sizeUnitsConverterConfig.tileWidth;
-    this.tileHeight = sizeUnitsConverterConfig.tileHeight;
-    this.chunkSizeInTile = sizeUnitsConverterConfig.chunkSizeInTile;
-    this.worldWidthInChunk = sizeUnitsConverterConfig.worldWidthInChunk;
-    this.worldHeightInChunk = sizeUnitsConverterConfig.worldHeightInChunk;
-};
+export class SizeUnitsConverter {
+    constructor(sizeUnitsConverterConfig) {
+        this.tileWidth = sizeUnitsConverterConfig.tileWidth;
+        this.tileHeight = sizeUnitsConverterConfig.tileHeight;
+        this.chunkSizeInTile = sizeUnitsConverterConfig.chunkSizeInTile;
+        this.worldWidthInChunk = sizeUnitsConverterConfig.worldWidthInChunk;
+        this.worldHeightInChunk = sizeUnitsConverterConfig.worldHeightInChunk;
+    }
 
-SizeUnitsConverter.prototype.worldWidthInPixels = function() {
-    return this.chunkWidthInPixels() * this.worldWidthInChunk;
-};
+    worldWidthInPixels() {
+        return this.chunkWidthInPixels() * this.worldWidthInChunk;
+    }
 
-SizeUnitsConverter.prototype.worldHeightInPixels = function() {
-    return this.chunkHeightInPixels() * this.worldHeightInChunk;
-};
+    worldHeightInPixels() {
+        return this.chunkHeightInPixels() * this.worldHeightInChunk;
+    }
 
-SizeUnitsConverter.prototype.chunkWidthInPixels = function() {
-    return this.chunkSizeInTile * this.tileWidth;
-};
+    chunkWidthInPixels() {
+        return this.chunkSizeInTile * this.tileWidth;
+    }
 
-SizeUnitsConverter.prototype.chunkHeightInPixels = function() {
-    return this.chunkSizeInTile * this.tileHeight;
-};
+    chunkHeightInPixels() {
+        return this.chunkSizeInTile * this.tileHeight;
+    }
 
-SizeUnitsConverter.prototype.tileWidthInPixels = function() {
-    return this.tileWidth;
-}
+    tileWidthInPixels() {
+        return this.tileWidth;
+    }
 
-SizeUnitsConverter.prototype.tileHeightInPixels = function() {
-    return this.tileHeight;
-}
+    tileHeightInPixels() {
+        return this.tileHeight;
+    }
 
-SizeUnitsConverter.prototype.chunkXFromPixelX = function(pixelX) {
-    return Math.floor(pixelX / this.chunkWidthInPixels());
-};
 
-SizeUnitsConverter.prototype.chunkYFromPixelY = function(pixelY) {
-    return Math.floor(pixelY / this.chunkHeightInPixels());
-};
+    chunkAreaInTiles() {
+        return this.chunkSizeInTile * this.chunkSizeInTile;
+    }
 
-SizeUnitsConverter.prototype.chunkAreaInTiles = function() {
-    return this.chunkSizeInTile * this.chunkSizeInTile;
-};
+    worldAreaInChunks() {
+        return this.worldWidthInChunk * this.worldHeightInChunk;
+    }
 
-SizeUnitsConverter.prototype.worldAreaInChunks = function() {
-    return this.worldWidthInChunk * this.worldHeightInChunk;
-};
 
-SizeUnitsConverter.prototype.tileXFromPixelX = function(pixelX) {
-    return Math.floor(pixelX / this.tileWidth);
-};
+    chunkXFromTileX(tileX) {
+        return Math.floor(tileX / this.chunkSizeInTile);
+    }
 
-SizeUnitsConverter.prototype.tileYFromPixelY = function(pixelY) {
-    return Math.floor(pixelY / this.tileHeight);
-};
+    chunkYFromTileY(tileY) {
+        return Math.floor(tileY / this.chunkSizeInTile);
+    }
 
-SizeUnitsConverter.prototype.leftTileOfChunk = function(chunkX) {
-    return chunkX * this.chunkSizeInTile;
-};
+    chunkXFromPixelX(pixelX) {
+        return Math.floor(pixelX / this.chunkWidthInPixels());
+    }
 
-SizeUnitsConverter.prototype.topTileOfChunk = function(chunkY) {
-    return chunkY * this.chunkSizeInTile;
-};
+    chunkYFromPixelY(pixelY) {
+        return Math.floor(pixelY / this.chunkHeightInPixels());
+    }
 
-SizeUnitsConverter.prototype.leftPixelOfChunk = function(chunkX) {
-    return chunkX * this.chunkWidthInPixels();
-};
+    tileXFromPixelX(pixelX) {
+        return Math.floor(pixelX / this.tileWidth);
+    }
 
-SizeUnitsConverter.prototype.topPixelOfChunk = function(chunkY) {
-    return chunkY * this.chunkHeightInPixels();
-};
+    tileYFromPixelY(pixelY) {
+        return Math.floor(pixelY / this.tileHeight);
+    }
 
-SizeUnitsConverter.prototype.rightPixelOfChunk = function(chunkX) {
-    return this.leftPixelOfChunk(chunkX) + this.chunkWidthInPixels();
-};
 
-SizeUnitsConverter.prototype.bottomPixelOfChunk = function(chunkX) {
-    return this.topPixelOfChunk(chunkX) + this.chunkHeightInPixels();
-};
+    leftTileOfChunk(chunkX) {
+        return chunkX * this.chunkSizeInTile;
+    }
 
-SizeUnitsConverter.prototype.localPixelXInContainingChunk = function(pixelX) {
-    const chunkX = this.chunkXFromPixelX(pixelX);
-    return pixelX - this.leftPixelOfChunk(chunkX);
-}
+    topTileOfChunk(chunkY) {
+        return chunkY * this.chunkSizeInTile;
+    }
 
-SizeUnitsConverter.prototype.localPixelYInContainingChunk = function(pixelY) {
-    const chunkY = this.chunkYFromPixelY(pixelY);
-    return pixelY - this.topPixelOfChunk(chunkY);
-}
+    leftPixelOfChunk(chunkX) {
+        return chunkX * this.chunkWidthInPixels();
+    }
 
-SizeUnitsConverter.prototype.leftPixelOfTile = function(tileX) {
-    return tileX * this.tileWidth;
-};
+    topPixelOfChunk(chunkY) {
+        return chunkY * this.chunkHeightInPixels();
+    }
 
-SizeUnitsConverter.prototype.topPixelOfTile = function(tileY) {
-    return tileY * this.tileHeight;
-};
+    rightPixelOfChunk(chunkX) {
+        return this.leftPixelOfChunk(chunkX) + this.chunkWidthInPixels();
+    }
 
-SizeUnitsConverter.prototype.centerPixelXOfTile = function(tileX) {
-    return tileX * this.tileWidth + this.tileWidth / 2;
-};
+    bottomPixelOfChunk(chunkY) {
+        return this.topPixelOfChunk(chunkY) + this.chunkHeightInPixels();
+    }
 
-SizeUnitsConverter.prototype.centerPixelYOfTile = function(tileY) {
-    return tileY * this.tileHeight + this.tileHeight / 2;
-};
+    leftPixelOfTile(tileX) {
+        return tileX * this.tileWidth;
+    }
 
-SizeUnitsConverter.prototype.localPixelXInContainingTile = function(pixelX) {
-    const tileX = this.tileXFromPixelX(pixelX);
-    return pixelX - this.leftPixelOfTile(tileX);
-}
+    topPixelOfTile(tileY) {
+        return tileY * this.tileHeight;
+    }
 
-SizeUnitsConverter.prototype.localPixelYInContainingTile = function(pixelY) {
-    const tileY = this.tileYFromPixelY(pixelY);
-    return pixelY - this.topPixelOfTile(tileY);
+    centerPixelXOfTile(tileX) {
+        return tileX * this.tileWidth + this.tileWidth / 2;
+    }
+
+    centerPixelYOfTile(tileY) {
+        return tileY * this.tileHeight + this.tileHeight / 2;
+    }
+
+    leftChunkOfWorldFromPixelX(pixelX) {
+        const chunkX = this.chunkXFromPixelX(pixelX);
+        return chunkX - Math.floor(this.worldWidthInChunk / 2);
+    }
+
+    topChunkOfWorldFromPixelY(pixelY) {
+        const chunkY = this.chunkYFromPixelY(pixelY);
+        return chunkY - Math.floor(this.worldHeightInChunk / 2);
+    }
 }

@@ -1,208 +1,120 @@
-import {WebGLRenderer,  Filter, defaultFilterVert, Assets, Container, Sprite, AnimatedSprite, Ticker, Graphics, Matrix} from 'pixi.js';
+import {WebGLRenderer, Assets, Container, Sprite, AnimatedSprite, Graphics, Matrix, Texture, Rectangle} from 'pixi.js';
 import {objectTypes} from './objectTypes';
 import {SizeUnitsConverter} from './sizeUnitsConverter';
+import {Border} from './border';
 import {GridStore} from './gridStore';
 import {MapGenerator} from './mapGenerator';
-import {EventManager, InputEvents} from './eventManager';
+import {EventManager, InputEvents} from './events';
 import {Vector} from './vector';
 import {Camera} from './camera';
-import {Calendar, dayPhases} from './calendar';
-import {UnorderedPool} from './unorderedPool';
-import {IntervalTimer} from './util';
+import {Calendar} from './calendar';
+import {PoolManager} from './unorderedPool';
+import {IntervalTimer, TimestampIntervalTimer} from './timers';
 import {CollisionManager} from './collisions';
+import {LightManager} from "./lighting";
+import {UIManager} from "./ui";
+import {NoiseGenerator} from "./noise";
+import * as MathUtil from './mathUtil';
+import {TiledParser} from "./tiledParser";
+import {SceneManager} from "./scenes";
+import {AudioManager} from "./audio";
 
-let Config;
-let sizeUnitsConverter;
-let gridStore;
-let mapGenerator;
-let eventManager;
-let calendar;
-let player;
-let allPools;
 const slimeStates = Object.freeze({
     idle: 'idle',
     roam: 'roam',
     chase: 'chase',
     attack: 'attack'
 });
-let spawnSlimeTimer;
 
-let collisionManager;
-
-let minimap;
-
-let renderer;
-let stage;
-let ticker;
-let camera;
-let allTileSpritesContainer;
-let objectsSpriteContainer;
-let debugPhysicsGraphics;
-let gameObjects;
-
-let nightShaderCode;
-let nightShader;
-
-async function loadTextures() {
-    await Assets.load({ alias: objectTypes.waterTile, src: 'img/water_tile.jpg' });
-    await Assets.load({ alias: objectTypes.sandTile, src: 'img/sand_tile.jpg' });
-    await Assets.load({ alias: objectTypes.grassTile, src: 'img/grass_tile.jpg' });
-    await Assets.load('img/trees.json');
-    await Assets.load({ alias: objectTypes.player, src: 'img/character.json' });
-    await Assets.load({ alias: objectTypes.fireball, src: 'img/fireball.json' });
-    await Assets.load({ alias: objectTypes.explosion, src: 'img/explosion.json' });
-    await Assets.load({ alias: objectTypes.slime, src: 'img/slime.json' });
-}
-
-async function loadShaders() {
-    const response = await fetch('shaders/night.glsl');
-    if (!response.ok) throw `Fail to load shader source: ${response.statusText}`;
-    nightShaderCode = await response.text();
-}
-
-async function loadConfig() {
-    const response = await fetch('config/config.json');
-    if (!response.ok) throw `Fail to load config.json: ${response.statusText}`;
-    Config = await response.json();
-}
+const tileLayers = Object.freeze({
+    ground: 'ground',
+    wall: 'wall',
+    wallDecor: 'wallDecor'
+});
 
 
-function createShader() {
-    return Filter.from({
-        gl: {
-            fragment: nightShaderCode,
-            vertex: defaultFilterVert
-        },
-        resources: {
-            timeUniforms: {
-                uIntensity: { value: 0.0, type: 'f32' },
-                uDayPhase: { value: 1, type: 'i32' }
-            },
-        },
-    });
-}
+function handleFireballAndSlimeCollision(fireball, slime, game, poolManager, gridStore, sceneGraph, lightManager, audioManager, config) {
+    game.releaseObj(fireball);
+    createExplosion(fireball.x, fireball.y, game, poolManager, gridStore.getBorder(), sceneGraph, lightManager, audioManager, config);
 
-function updateShader() {
-    const currentDayPhaseProgress = calendar.getCurrentPhaseProgress();
-    const uniforms = nightShader.resources.timeUniforms.uniforms;
-    let transitionFraction = 0;
-    switch(calendar.getCurrentDayPhase()) {
-        case dayPhases.morning:
-            uniforms.uDayPhase = 1;
-            transitionFraction = Config.time.morningPhaseTransitionFraction;
-            break;
-        case dayPhases.afternoon:
-            uniforms.uDayPhase = 2;
-            transitionFraction = Config.time.afternoonPhaseTransitionFraction;
-            break;
-        case dayPhases.evening:
-            uniforms.uDayPhase = 3;
-            transitionFraction = Config.time.eveningPhaseTransitionFraction;
-            break;
-        case dayPhases.night:
-            uniforms.uDayPhase = 4;
-            transitionFraction = Config.time.nightPhaseTransitionFraction;
-            break;
-    }
-    uniforms.uIntensity =  Math.max(0, (currentDayPhaseProgress - (1 - transitionFraction)) / transitionFraction);
-}
+    if(fireball.owner) {
+        slime.currentHealth -= fireball.damage;
 
-
-function setPositionInObjectsSpriteContainer(sprite, x, y) {
-    const spriteX = gridStore.localPixelXInGrid(x);
-    const spriteY = gridStore.localPixelYInGrid(y);
-    sprite.position.set(spriteX, spriteY);
-}
-
-
-function debugDrawAllPhysicsBodies() {
-    debugPhysicsGraphics.clear().setStrokeStyle({ width: 2, color: 0x00ff00 });
-
-    collisionManager.forEachBody(body => {
-        const width = body.bounds.max.x - body.bounds.min.x;
-        const height = body.bounds.max.y - body.bounds.min.y;
-
-        if(body.circleRadius > 0) {
-            const centerX = body.bounds.min.x + width / 2;
-            const centerY = body.bounds.min.y + height / 2;
-            const x = gridStore.localPixelXInGrid(centerX);
-            const y = gridStore.localPixelYInGrid(centerY);
-            debugPhysicsGraphics.circle(x, y, body.circleRadius).stroke();
-        } else {
-            const x = gridStore.localPixelXInGrid(body.bounds.min.x);
-            const y = gridStore.localPixelYInGrid(body.bounds.min.y);
-            debugPhysicsGraphics.rect(x, y, width, height).stroke();
-        }
-    });
-}
-
-function allCollisionHandler(objA, objB, bodyA, bodyB) {
-    if(objA.type === objectTypes.slime && objB.type === objectTypes.fireball) {
-        handleFireballAndSlimeCollision(objB, objA);
-    } else if(objA.type === objectTypes.fireball && objB.type === objectTypes.slime) {
-        handleFireballAndSlimeCollision(objA, objB);
+        const currentChunk = gridStore.getChunkByPixel(slime.x, slime.y);
+        gridStore.forEachChunkInChunkRadius(currentChunk.chunkX, currentChunk.chunkY, 1, chunk => {
+            chunk.forEachObjWithType(objectTypes.slime, slimeInChunk => {
+                slimeInChunk.aim = fireball.owner;
+                if(slimeInChunk.state === slimeStates.idle || slimeInChunk.state === slimeStates.roam) slimeInChunk.state = slimeStates.chase;
+                setAnimation(slimeInChunk, config.img.slime.key, 'slime_run');
+            });
+        });
     }
 }
 
-function handleFireballAndSlimeCollision(fireball, slime) {
-    removeFireball(fireball);
-    createExplosion(fireball.x, fireball.y);
-}
 
-
-function createPlayerSprite(startAnimationName) {
-    const playerSprite = new AnimatedSprite(Assets.get(objectTypes.player).animations[startAnimationName], false);
+function createPlayerSprite(config) {
+    const playerSprite = new AnimatedSprite(Assets.get(config.img.player.key).animations[config.player.startAnimation], false);
     playerSprite.anchor.set(0.5, 1);
     return playerSprite;
 }
 
-function createPlayer(playerConfig) {
-    player = {
-        type: objectTypes.player,
-        x: playerConfig.pixelX,
-        y: playerConfig.pixelY,
-        speed: playerConfig.speed,
-        fireRateInMillis: playerConfig.fireRateInMillis,
-        lastFireTime: 0,
-        velocity: new Vector(),
-        sprite: createPlayerSprite(playerConfig.startAnimation)
+function createEnergyBar(config) {
+    return {
+        maxEnergy: config.player.energy.maxEnergy,
+        currentEnergyLimit: config.player.energy.maxEnergy,
+        currentEnergy: config.player.energy.maxEnergy,
+        receivedDamaged: 0,
+        recoveryTimerPauseInMs: 0
     };
-    player.body = collisionManager.createRectCollider(playerConfig.pixelX, playerConfig.pixelY, Config.player.bodyWidth, Config.player.bodyHeight, 0.5, 1, player);
-
-    eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.MouseClick);
-    objectsSpriteContainer.addChild(player.sprite);
-    setPlayerAnimation('idle');
-    collisionManager.registerBody(player.body);
 }
 
-function setPlayerAnimation(animationName) {
-    const spritesheet = Assets.get(objectTypes.player);
-    const texture = spritesheet.animations[animationName];
-    if(texture) {
-        const animationConfig = spritesheet.data.animationsConfig[animationName];
-        player.sprite.textures = texture;
-        player.sprite.animationSpeed = animationConfig.frameRate;
-        player.sprite.loop = animationConfig.loop;
-        player.sprite.gotoAndPlay(0);
-        player.animationName = animationName;
-    } else {
-        throw 'Invalid player animation name: ' + animationName;
-    }
+function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager, sceneGraph, config) {
+    const player = {
+        type: objectTypes.player,
+        x: globalPixelX,
+        y: globalPixelY,
+        speed: config.player.speed,
+        fireTimer: TimestampIntervalTimer.ofMillis(config.player.fireRateInMillis),
+        velocity: new Vector(),
+        sprite: createPlayerSprite(config),
+        energy: createEnergyBar(config)
+    };
+    player.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, config.player.bodyWidth, config.player.bodyHeight, 0.5, 1, player);
+
+    eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap);
+    sceneGraph.addObjSprite(player.sprite);
+    setAnimation(player, config.img.player.key, 'idle');
+    return player;
 }
 
-function updatePlayerView() {
-    setPositionInObjectsSpriteContainer(player.sprite, player.x, player.y);
-    player.sprite.zIndex = player.y;
+function placePlayerInScene(player, pixelX, pixelY, collisionManager, config) {
+    player.x = pixelX;
+    player.y = pixelY;
+    player.velocity.set(0, 0);
+    collisionManager.setPosition(player.body, pixelX, pixelY);
+    collisionManager.registerBody(player.body, objectTypes.player);
+    setAnimation(player, config.img.player.key, 'idle');
+    player.stepSound = null;
+}
 
-    if(player.velocity.isZero() && player.animationName !== 'idle') setPlayerAnimation('idle');
-    else if(!player.velocity.isZero() && player.animationName !== 'run') setPlayerAnimation('run');
+function destroyPlayer(player, game) {
+    game.eventManager.unregisterInbox('Player');
+    game.releaseObj(player);
+    player.sprite?.destroy();
+}
+
+function updatePlayerView(player, border, sceneGraph, config, ticker) {
+    sceneGraph.setObjSpritePosition(player.sprite, player.x, player.y, border);
+
+    if(player.velocity.isZero()) setAnimation(player, config.img.player.key, 'idle');
+    else if(!player.velocity.isZero()) setAnimation(player, config.img.player.key, 'run');
 
     if(player.velocity.x !== 0) player.sprite.scale.set(player.velocity.x >= 0 ? 1 : -1, 1);
 
     player.sprite.update(ticker);
 }
 
-function movePlayer(deltaMS) {
+function calculatePlayerVelocity(player, eventManager, deltaMS) {
     player.velocity.x = eventManager.hasEvent('Player', InputEvents.KeyD) - eventManager.hasEvent('Player', InputEvents.KeyA);
     player.velocity.y = eventManager.hasEvent('Player', InputEvents.KeyS) - eventManager.hasEvent('Player', InputEvents.KeyW);
     if(player.velocity.y !== 0 && player.velocity.x !== 0) {
@@ -210,74 +122,164 @@ function movePlayer(deltaMS) {
         player.velocity.y *= 0.707106; //cos 45 degree
     }
     player.velocity.scaleBy(player.speed * (deltaMS / 1000));
+}
+
+function adjustPlayerVelocityByTiles(player, gridStore, collisionManager) {
+    if(player.velocity.isZero()) return;
+
+    const halfWidth = collisionManager.getWidth(player.body) / 2;
+    const nextX = player.x + player.velocity.x;
+    const nextY = player.y + player.velocity.y;
+
+    const leftFootWall = gridStore.getTileByPixel(nextX - halfWidth, nextY, tileLayers.wall);
+    const rightFootWall = gridStore.getTileByPixel(nextX + halfWidth, nextY, tileLayers.wall);
+    if(leftFootWall || rightFootWall) player.velocity.set(0, 0);
+}
+
+function consumeEnergyWhileMoving(player, config, deltaMS) {
+    const energyLossAmount = config.player.energy.runningEnergyLossPerSec * (deltaMS / 1000);
+    if(player.energy.currentEnergy < energyLossAmount) return false;
+
+    player.energy.currentEnergy -= energyLossAmount;
+    resetRecoverEnergyTimer(player, config);
+    return true;
+}
+
+function applyPlayerMovement(player, collisionManager, config, deltaMS) {
+    if(player.velocity.isZero()) return;
+
+    if(!consumeEnergyWhileMoving(player, config, deltaMS)) {
+        player.velocity.set(0, 0);
+        return;
+    }
 
     player.x += player.velocity.x;
     player.y += player.velocity.y;
-
     collisionManager.setPosition(player.body, player.x, player.y);
 }
 
-function playerAttack() {
-    const mouseClick = eventManager.getThenClear('Player', InputEvents.MouseClick);
-    if(mouseClick && calendar.getTotalMS() > player.lastFireTime + player.fireRateInMillis) {
-        const aimX = camera.toGlobalPixelX(mouseClick.clientX);
-        const aimY = camera.toGlobalPixelY(mouseClick.clientY);
-        createFireball(player.x, player.y - player.sprite.height / 2, aimX, aimY, Config.fireball.lifeTimeInMillis, Config.fireball.speed, Config.fireball.damage);
+function consumeEnergyWhileAttack(player, config) {
+    if(player.energy.currentEnergy < config.player.energy.attackEnergyLossAmount) return false;
 
-        player.lastFireTime = calendar.getTotalMS();
+    player.energy.currentEnergy -= config.player.energy.attackEnergyLossAmount;
+    resetRecoverEnergyTimer(player, config);
+    return true;
+}
+
+function playerAttack(player, eventManager, calendar, camera, poolManager, sceneGraph, lightManager, collisionManager, audioManager, config) {
+    const pointerTap = eventManager.pullEvent('Player', InputEvents.PointerTap);
+    if(pointerTap && player.fireTimer.checkThenReset(calendar.getTotalMs()) && consumeEnergyWhileAttack(player, config)) {
+        const aimX = camera.toGlobalPixelX(pointerTap.global.x);
+        const aimY = camera.toGlobalPixelY(pointerTap.global.y);
+        createFireball(player.x, player.y - player.sprite.height / 2, aimX, aimY, config.fireball.lifeTimeInMillis, config.fireball.speed, config.fireball.damage, player, poolManager, sceneGraph, lightManager, collisionManager, config);
+        audioManager.play(config.audio.fireballShoot.key);
     }
 }
 
+function resetRecoverEnergyTimer(player, config) {
+    const currentEnergyPercent = player.energy.currentEnergy / player.energy.maxEnergy;
+    player.energy.recoveryTimerPauseInMs = currentEnergyPercent > 0.01 ?
+        config.player.energy.recoverEnergyPauseInSec * 1000 : config.player.energy.recoverEnergyPenaltyInSec * 1000;
+}
 
-function createExplosionSprite() {
-    const spritesheet = Assets.get(objectTypes.explosion);
-    const explosionSprite = new AnimatedSprite(spritesheet.animations['explode'], false);
-    explosionSprite.animationSpeed = spritesheet.data.animationsConfig['explode'].frameRate;
-    explosionSprite.loop = spritesheet.data.animationsConfig['explode'].loop;
+function recoverEnergy(player, config, deltaMS) {
+    if(player.energy.recoveryTimerPauseInMs === 0 && player.energy.currentEnergy < player.energy.currentEnergyLimit) {
+        const updatedEnergyAmount = player.energy.currentEnergy + config.player.energy.recoverEnergyRatePerSec * (deltaMS / 1000);
+        player.energy.currentEnergy = Math.min(updatedEnergyAmount, player.energy.currentEnergyLimit);
+    }
+    player.energy.recoveryTimerPauseInMs = Math.max(0, player.energy.recoveryTimerPauseInMs - deltaMS);
+}
+
+function damagePlayer(player, damage) {
+    player.energy.receivedDamaged = Math.min(player.energy.maxEnergy, player.energy.receivedDamaged + damage);
+    player.energy.currentEnergyLimit = Math.max(0, player.energy.currentEnergyLimit - damage);
+    player.energy.currentEnergy = Math.max(0, player.energy.currentEnergy - damage);
+}
+
+function updatePlayerMoveSounds(player, gridStore, audioManager, config) {
+    audioManager.setListenerPosition(player.x, player.y);
+
+    if(player.velocity.isZero()) {
+        audioManager.stop(player.stepSound);
+        player.stepSound = null;
+        return;
+    }
+
+    const groundTile = gridStore.getTileByPixel(player.x, player.y, tileLayers.ground);
+
+    let audioKey = null;
+    if(groundTile?.type === objectTypes.grassTile) audioKey = config.audio.stepOnGrass.key;
+    else if(groundTile?.type === objectTypes.sandTile) audioKey = config.audio.stepOnSand.key;
+    else if(groundTile?.type === objectTypes.rockFloorTile || groundTile?.type === objectTypes.tombFloorTile) audioKey = config.audio.stepOnStone.key;
+
+    if(player.stepSound?.key == audioKey) return;
+
+    audioManager.stop(player.stepSound);
+    player.stepSound = null;
+    if(audioKey) player.stepSound = audioManager.play(audioKey);
+}
+
+function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, poolManager, sceneGraph, lightManager, audioManager, config, deltaMS) {
+    calculatePlayerVelocity(player, eventManager, deltaMS);
+    adjustPlayerVelocityByTiles(player, gridStore, collisionManager);
+    applyPlayerMovement(player, collisionManager, config, deltaMS);
+    updatePlayerMoveSounds(player, gridStore, audioManager, config);
+    playerAttack(player, eventManager, calendar, camera, poolManager, sceneGraph, lightManager, collisionManager, audioManager, config);
+    recoverEnergy(player, config, deltaMS);
+}
+
+function checkGameOver(player, game) {
+    if(player.energy.receivedDamaged === player.energy.maxEnergy) game.gameOver();
+}
+
+
+function createExplosionSprite(config) {
+    const explosionSprite = new AnimatedSprite(Assets.get(config.img.explosion.key).animations['explode'], false);
     explosionSprite.anchor.set(0.5, 1);
-    explosionSprite.scale.set(Config.explosion.spriteScale);
+    explosionSprite.scale.set(config.explosion.spriteScale);
     return explosionSprite;
 }
 
-function createExplosion(globalPixelX, globalPixelY) {
-    const explosion = allPools[objectTypes.explosion].acquire(() => ({ type: objectTypes.explosion, sprite: createExplosionSprite()}));
-    setPositionInObjectsSpriteContainer(explosion.sprite, globalPixelX, globalPixelY);
-    explosion.sprite.zIndex = globalPixelY;
-    explosion.sprite.gotoAndPlay(0);
+function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, sceneGraph, lightManager, audioManager, config) {
+    const explosion = poolManager.acquire(objectTypes.explosion, () => (
+        {
+            type: objectTypes.explosion,
+            sprite: createExplosionSprite(config),
+            lightPoint: lightManager.createLightPointSprite(config.explosion.lightPoint.radius, config.explosion.lightPoint.color)
+        }
+    ));
+    explosion.x = globalPixelX;
+    explosion.y = globalPixelY;
+    sceneGraph.setObjSpritePosition(explosion.sprite, globalPixelX, globalPixelY, border);
+    lightManager.setLightPointPosition(explosion.lightPoint, globalPixelX, globalPixelY, border);
+    setAnimation(explosion, config.img.explosion.key, 'explode', () => game.releaseObj(explosion));
 
-    objectsSpriteContainer.addChild(explosion.sprite);
-    explosion.sprite.onComplete = () => removeExplosion(explosion);
+    sceneGraph.addObjSprite(explosion.sprite);
+    lightManager.registerLightPointSprite(explosion.lightPoint);
+    audioManager.playAs3D(config.audio.fireballExplosion.key, globalPixelX, globalPixelY);
 }
 
-function removeExplosion(explosion) {
-    explosion.sprite.removeFromParent();
-    allPools[objectTypes.explosion].release(explosion);
-}
-
-function updateAllExplosionsView() {
-    allPools[objectTypes.explosion].forEachUsed(explosion => explosion.sprite.update(ticker));
+function updateAllExplosionsView(poolManager, ticker) {
+    poolManager.forEachUsed(objectTypes.explosion, explosion => explosion.sprite.update(ticker));
 }
 
 
-function createFireballSprite() {
-    const spritesheet = Assets.get(objectTypes.fireball);
-    const fireballSprite = new AnimatedSprite(spritesheet.animations['fly'], false);
-    fireballSprite.animationSpeed = spritesheet.data.animationsConfig['fly'].frameRate;
-    fireballSprite.loop = spritesheet.data.animationsConfig['fly'].loop;
-    fireballSprite.play();
+function createFireballSprite(config) {
+    const fireballSprite = new AnimatedSprite(Assets.get(config.img.fireball.key).animations['fly'], false);
     fireballSprite.anchor.set(1, 0.5);
-    fireballSprite.scale.set(Config.fireball.spriteScale);
+    fireballSprite.scale.set(config.fireball.spriteScale);
     return fireballSprite;
 }
 
-function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPixelY, lifeTimeInMillis, speed, damage) {
-    let fireball = allPools[objectTypes.fireball].acquire(() => {
+function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPixelY, lifeTimeInMillis, speed, damage, owner, poolManager, sceneGraph, lightManager, collisionManager, config) {
+    let fireball = poolManager.acquire(objectTypes.fireball, () => {
         const newFireball = {
             type: objectTypes.fireball,
             velocity: new Vector(),
-            sprite: createFireballSprite()
+            sprite: createFireballSprite(config),
+            lightPoint: lightManager.createLightPointSprite(config.fireball.lightPoint.radius, config.fireball.lightPoint.color)
         };
-        newFireball.body = collisionManager.createCircleCollider(globalPixelX, globalPixelY, Config.fireball.bodyRadius, 1, 0.5, newFireball);
+        newFireball.body = collisionManager.createCircleCollider(globalPixelX, globalPixelY, config.fireball.bodyRadius, 1, 0.5, newFireball);
         return newFireball;
     });
     fireball.x = globalPixelX;
@@ -285,215 +287,289 @@ function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPi
     fireball.lifeTimeInMillis = lifeTimeInMillis;
     fireball.speed = speed;
     fireball.damage = damage;
+    fireball.owner = owner;
     fireball.velocity.set(globalAimPixelX - globalPixelX, globalAimPixelY - globalPixelY);
     collisionManager.setPosition(fireball.body, globalPixelX, globalPixelY);
+    setAnimation(fireball, config.img.fireball.key, 'fly');
 
-    objectsSpriteContainer.addChild(fireball.sprite);
-    collisionManager.registerBody(fireball.body);
+    sceneGraph.addObjSprite(fireball.sprite);
+    lightManager.registerLightPointSprite(fireball.lightPoint);
+    collisionManager.registerBody(fireball.body, objectTypes.fireball);
 }
 
-function removeFireball(fireball) {
-    fireball.sprite.removeFromParent();
-    allPools[objectTypes.fireball].release(fireball);
-    collisionManager.unregisterBody(fireball.body);
-}
-
-function updateAllFireballsView() {
-    allPools[objectTypes.fireball].forEachUsed(fireball => {
-        setPositionInObjectsSpriteContainer(fireball.sprite, fireball.x, fireball.y);
-        fireball.sprite.zIndex = fireball.y + Config.fireball.zIndexOffset;
+function updateAllFireballsView(poolManager, lightManager, border, sceneGraph, config, ticker) {
+    poolManager.forEachUsed(objectTypes.fireball, fireball => {
+        sceneGraph.setObjSpritePosition(fireball.sprite, fireball.x, fireball.y, border, config.fireball.zIndexOffset);
+        lightManager.setLightPointPosition(fireball.lightPoint, fireball.x, fireball.y, border);
         fireball.sprite.rotation = fireball.velocity.getAngleInRadian();
 
         fireball.sprite.update(ticker);
     });
 }
 
-function moveFireball(fireball, deltaMS) {
+function calculateFireballVelocity(fireball, deltaMS) {
     fireball.velocity.normalize().scaleBy(fireball.speed * (deltaMS / 1000));
+}
+
+function adjustFireballVelocityByTiles(fireball, gridStore) {
+    const nextX = fireball.x + fireball.velocity.x;
+    const nextY = fireball.y + fireball.velocity.y;
+
+    if(gridStore.getTileByPixel(nextX, nextY, tileLayers.wall)) fireball.velocity.set(0, 0);
+}
+
+function applyFireballMovement(fireball, collisionManager) {
     fireball.x += fireball.velocity.x;
     fireball.y += fireball.velocity.y;
 
     collisionManager.setPositionAndAngle(fireball.body, fireball.x, fireball.y, fireball.velocity.getAngleInRadian());
 }
 
-function updateAllFireballs(deltaMS) {
-    allPools[objectTypes.fireball].forEachUsed(fireball => {
-        moveFireball(fireball, deltaMS);
+function updateAllFireballs(game, poolManager, gridStore, sceneGraph, lightManager, collisionManager, audioManager, config, deltaMS) {
+    poolManager.forEachUsed(objectTypes.fireball, fireball => {
+        calculateFireballVelocity(fireball, deltaMS);
+        adjustFireballVelocityByTiles(fireball, gridStore);
 
         fireball.lifeTimeInMillis -= deltaMS;
-        if(fireball.lifeTimeInMillis <= 0) {
-            removeFireball(fireball);
-            createExplosion(fireball.x, fireball.y);
+        if(fireball.lifeTimeInMillis <= 0 || fireball.velocity.isZero()) {
+            game.releaseObj(fireball);
+            createExplosion(fireball.x, fireball.y, game, poolManager, gridStore.getBorder(), sceneGraph, lightManager, audioManager, config);
+        } else {
+            applyFireballMovement(fireball, collisionManager);
         }
     });
 }
 
 
-function createSlimeSprite() {
-    const slimeSprite = new AnimatedSprite(Assets.get(objectTypes.slime).animations['slime_idle'], false);
+function createSlimeSprite(config) {
+    const slimeSprite = new AnimatedSprite(Assets.get(config.img.slime.key).animations['slime_idle'], false);
     slimeSprite.anchor.set(0.5, 1);
-    slimeSprite.scale.set(Config.slime.spriteScale);
+    slimeSprite.scale.set(config.slime.spriteScale);
     return slimeSprite;
 }
 
-function createSlime(globalPixelX, globalPixelY, chunk) {
-    const slime = allPools[objectTypes.slime].acquire(() => {
+function createSlime(globalPixelX, globalPixelY, chunk, poolManager, sceneGraph, collisionManager, config) {
+    const slime = poolManager.acquire(objectTypes.slime, () => {
         const result = {
             type: objectTypes.slime,
-            speed: Config.slime.speed,
+            speed: config.slime.speed,
             velocity: new Vector(),
-            sprite: createSlimeSprite()
+            sprite: createSlimeSprite(config)
         };
-        result.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, Config.slime.bodyWidth, Config.slime.bodyHeight, 0.5, 1, result);
+        result.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, config.slime.bodyWidth, config.slime.bodyHeight, 0.5, 1, result);
         return result;
     });
     slime.x = globalPixelX;
     slime.y = globalPixelY;
     slime.spawnPointX = globalPixelX;
     slime.spawnPointY = globalPixelY;
-    slime.aimX = globalPixelX;
-    slime.aimY = globalPixelY;
+    slime.aim = { x: globalPixelX, y: globalPixelY };
     slime.state = slimeStates.idle;
-    slime.idleDurationInMS = Config.slime.idleDurationInSec * 1000;
-    slime.roamingDurationInMS = Config.slime.roamingDurationInSec * 1000;
+    slime.currentHealth = config.slime.maxHealth;
+    slime.attackTimer = IntervalTimer.ofSeconds(config.slime.attackRateInSec);
+    slime.damage = config.slime.damage;
+    slime.idleDurationInMS = config.slime.idleDurationInSec * 1000;
+    slime.roamingDurationInMS = config.slime.roamingDurationInSec * 1000;
+    slime.isJumping = false;
     slime.velocity.set(0, 0);
     collisionManager.setPosition(slime.body, globalPixelX, globalPixelY);
-    setSlimeAnimation(slime, 'slime_idle');
+    setAnimation(slime, config.img.slime.key, 'slime_idle');
 
-    chunk.addToChunk(slime, objectTypes.slime);
-    objectsSpriteContainer.addChild(slime.sprite);
-    collisionManager.registerBody(slime.body);
+    chunk.addObj(slime, objectTypes.slime);
+    sceneGraph.addObjSprite(slime.sprite);
+    collisionManager.registerBody(slime.body, objectTypes.slime);
 }
 
-function removeSlime(slime) {
-    slime.sprite.removeFromParent();
-    collisionManager.unregisterBody(slime.body);
-    allPools[objectTypes.slime].release(slime);
+function removeSlime(slime, game, gridStore) {
+    game.releaseObj(slime);
+    gridStore.getChunkByPixel(slime.x, slime.y)?.removeObj(slime, objectTypes.slime);
 }
 
-function spawnSlimes(deltaMS) {
-    if(calendar.isCurrentPhaseBetween(Config.slime.spawnDayPhaseStart, Config.slime.spawnDayPhaseEnd) && spawnSlimeTimer.tick(deltaMS)) {
+function countSlimesInArea(chunkX, chunkY, gridStore) {
+    let slimeCount = 0;
+    gridStore.forEachChunkInChunkRadius(chunkX, chunkY, 2, chunk => slimeCount += chunk.countObjsByTypeInChunk(objectTypes.slime));
+    return slimeCount;
+}
+
+function spawnSlimes(calendar, spawnSlimeTimer, gridStore, poolManager, sceneGraph, collisionManager, config, deltaMS) {
+    if(calendar.isCurrentPhaseBetween(config.slime.spawnDayPhaseStart, config.slime.spawnDayPhaseEnd) && spawnSlimeTimer.tick(deltaMS)) {
         for(let chunk of gridStore.chunks) {
-            if(chunk.hasSlimeSpawner && gridStore.countByTypeInChunkRadius(objectTypes.slime, chunk.chunkX, chunk.chunkY, 2) < Config.slime.maxSlimesInArea) {
-                const x = Math.randomIntegerInRange(chunk.pixelLeft, chunk.pixelRight);
-                const y = Math.randomIntegerInRange(chunk.pixelTop, chunk.pixelBottom);
-                createSlime(x, y, chunk);
-            }
+            if(!chunk.hasSlimeSpawner || countSlimesInArea(chunk.chunkX, chunk.chunkY, gridStore) >= config.slime.maxSlimesInArea) continue;
+
+            const x = MathUtil.randomIntegerInRange(chunk.pixelLeft, chunk.pixelRight - 1);
+            const y = MathUtil.randomIntegerInRange(chunk.pixelTop, chunk.pixelBottom - 1);
+            createSlime(x, y, chunk, poolManager, sceneGraph, collisionManager, config);
         }
     }
 }
 
-function setSlimeAnimation(slime, animationName) {
-    const spritesheet = Assets.get(objectTypes.slime);
-    const texture = spritesheet.animations[animationName];
-    if(texture) {
-        const animationConfig = spritesheet.data.animationsConfig[animationName];
-        slime.sprite.textures = texture;
-        slime.sprite.animationSpeed = animationConfig.frameRate;
-        slime.sprite.loop = animationConfig.loop;
-        slime.sprite.gotoAndPlay(0);
-        slime.animationName = animationName;
-    } else {
-        throw 'Invalid slime animation name: ' + animationName;
-    }
-}
-
-function updateAllSlimesView() {
-    allPools[objectTypes.slime].forEachUsed(slime => {
-        setPositionInObjectsSpriteContainer(slime.sprite, slime.x, slime.y);
-        slime.sprite.zIndex = slime.y;
-
+function updateAllSlimesView(poolManager, border, sceneGraph, ticker) {
+    poolManager.forEachUsed(objectTypes.slime, slime => {
+        sceneGraph.setObjSpritePosition(slime.sprite, slime.x, slime.y, border);
         slime.sprite.update(ticker);
     });
 }
 
-function choseNextRandomAimIfNeeded(slime) {
-    const distanceX = Math.abs(slime.x - slime.aimX);
-    const distanceY = Math.abs(slime.y - slime.aimY);
-    if(distanceX <= 20 && distanceY <= 20) {
-        const nextAimX = Math.randomIntegerInRange(slime.spawnPointX - Config.slime.roamingRadiusInPixels, slime.spawnPointX + Config.slime.roamingRadiusInPixels);
-        const nextAimY = Math.randomIntegerInRange(slime.spawnPointY - Config.slime.roamingRadiusInPixels, slime.spawnPointY + Config.slime.roamingRadiusInPixels);
-        slime.aimX = Math.clamp(nextAimX, gridStore.border.pixelLeft, gridStore.border.pixelRight);
-        slime.aimY = Math.clamp(nextAimY, gridStore.border.pixelTop, gridStore.border.pixelBottom);
+function isSlimeNearAim(slime) {
+    const distanceX = Math.abs(slime.x - slime.aim.x);
+    const distanceY = Math.abs(slime.y - slime.aim.y);
+    return distanceX <= 20 && distanceY <= 20;
+}
 
-        slime.velocity.set(slime.aimX - slime.x, slime.aimY - slime.y);
+function choseNextRandomAimIfNeeded(slime, border, config) {
+    if(isSlimeNearAim(slime)) {
+        let nextAimX = MathUtil.randomIntegerInRange(slime.spawnPointX - config.slime.roamingRadiusInPixels, slime.spawnPointX + config.slime.roamingRadiusInPixels);
+        let nextAimY = MathUtil.randomIntegerInRange(slime.spawnPointY - config.slime.roamingRadiusInPixels, slime.spawnPointY + config.slime.roamingRadiusInPixels);
+        nextAimX = MathUtil.clamp(nextAimX, border.pixelLeft, border.pixelRight - 1);
+        nextAimY = MathUtil.clamp(nextAimY, border.pixelTop, border.pixelBottom - 1);
+        slime.aim = { x: nextAimX, y: nextAimY };
     }
 }
 
-function changeChunk(slime, oldX, oldY, newX, newY) {
+function changeChunk(slime, oldX, oldY, newX, newY, gridStore) {
     const currentChunk = gridStore.getChunkByPixel(oldX, oldY);
     const nextChunk = gridStore.getChunkByPixel(newX, newY);
 
     if (currentChunk === nextChunk) return;
 
-    currentChunk?.removeFromChunk(slime, objectTypes.slime);
-    nextChunk?.addToChunk(slime, objectTypes.slime);
+    currentChunk?.removeObj(slime, objectTypes.slime);
+    nextChunk?.addObj(slime, objectTypes.slime);
 }
 
-function moveSlime(slime, deltaMS) {
+function moveSlime(slime, gridStore, collisionManager, deltaMS) {
     const oldX = slime.x;
     const oldY = slime.y;
-    slime.velocity.normalize().scaleBy(slime.speed * (deltaMS / 1000));
+    slime.velocity.set(slime.aim.x - slime.x, slime.aim.y - slime.y).normalize().scaleBy(slime.speed * (deltaMS / 1000));
     slime.x += slime.velocity.x;
     slime.y += slime.velocity.y;
-    changeChunk(slime, oldX, oldY, slime.x, slime.y);
+    changeChunk(slime, oldX, oldY, slime.x, slime.y, gridStore);
 
     collisionManager.setPosition(slime.body, slime.x, slime.y);
 }
 
-function updateAllSlimes(deltaMS) {
-    allPools[objectTypes.slime].forEachUsed(slime => {
+function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
+    if(isJumping && !slime.isJumping) audioManager.playAs3D(config.audio.slimeJump.key, slime.x, slime.y);
+    slime.isJumping = isJumping;
+}
+
+function updateAllSlimes(game, poolManager, gridStore, collisionManager, player, audioManager, config, deltaMS) {
+    poolManager.forEachUsed(objectTypes.slime, slime => {
+        if(slime.currentHealth <= 0 || !gridStore.getBorder().isPixelInBorder(slime.x, slime.y)) {
+            removeSlime(slime, game, gridStore);
+            return;
+        }
+
+        let isJumping = false;
         if(slime.state === slimeStates.idle) {
             slime.idleDurationInMS -= deltaMS;
             if(slime.idleDurationInMS <= 0) {
                 slime.state = slimeStates.roam;
-                slime.roamingDurationInMS = Config.slime.roamingDurationInSec * 1000;
-                setSlimeAnimation(slime, 'slime_run');
+                slime.roamingDurationInMS = config.slime.roamingDurationInSec * 1000;
+                setAnimation(slime, config.img.slime.key, 'slime_run');
             }
         } else if(slime.state === slimeStates.roam) {
-            if(Math.inRange(slime.sprite.currentFrame, 6, 8)) {
-                moveSlime(slime, deltaMS);
-            } else {
-                choseNextRandomAimIfNeeded(slime);
-            }
+            isJumping = MathUtil.inRange(slime.sprite.currentFrame, 6, 8);
+            if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
+            else choseNextRandomAimIfNeeded(slime, gridStore.getBorder(), config);
 
             slime.roamingDurationInMS -= deltaMS;
             if(slime.roamingDurationInMS <= 0) {
                 slime.state = slimeStates.idle;
-                slime.idleDurationInMS = Config.slime.idleDurationInSec * 1000;
-                setSlimeAnimation(slime, 'slime_idle');
+                slime.idleDurationInMS = config.slime.idleDurationInSec * 1000;
+                setAnimation(slime, config.img.slime.key, 'slime_idle');
             }
         } else if(slime.state === slimeStates.chase) {
-
+            isJumping = MathUtil.inRange(slime.sprite.currentFrame, 6, 8);
+            if(isJumping) moveSlime(slime, gridStore, collisionManager, deltaMS);
+            else if(isSlimeNearAim(slime)) slime.state = slimeStates.attack;
         } else if(slime.state === slimeStates.attack) {
-
+            if(slime.attackTimer.tick(deltaMS)) damagePlayer(player, slime.damage);
+            else if(!isSlimeNearAim(slime)) slime.state = slimeStates.chase;
         }
 
-        if(!gridStore.isPixelInMap(slime.x, slime.y))
-            removeSlime(slime);
+        updateSlimeJumpSound(slime, isJumping, audioManager, config);
     });
 }
 
 
-function createTileSprite(tileType) {
-    const tileSprite = new Sprite(Assets.get(tileType));
-    tileSprite.setSize(sizeUnitsConverter.tileWidthInPixels(), sizeUnitsConverter.tileHeightInPixels());
-    return tileSprite;
+function isNotSeaTile(gridStore, globalTileX, globalTileY) {
+    let neighborTile = gridStore.getTile(globalTileX, globalTileY, tileLayers.ground);
+    return neighborTile && neighborTile.type !== objectTypes.seaTile;
 }
 
-function createTile(leftPixelOfTile, topPixelOfTile, localTileXInChunk, localTileYInChunk, tileType, chunk) {
-    const tile = allPools[tileType].acquire(() => ({
-        type: tileType,
-        sprite: createTileSprite(tileType)
-    }));
-    tile.x = leftPixelOfTile;
-    tile.y = topPixelOfTile;
-    const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileYInChunk);
-    const leftTilePixel = sizeUnitsConverter.leftPixelOfTile(localTileXInChunk);
-    tile.sprite.position.set(leftTilePixel, topTilePixel);
+function findSeaShoreTiles(chunk, gridStore) {
+    const seaShoreTiles = [];
 
-    chunk.tileSpritesContainer.addChild(tile.sprite);
-    chunk.getTileContainerByLocalCoords(localTileXInChunk, localTileYInChunk).tile = tile;
+    chunk.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
+        const tile = chunk.getTile(localTileX, localTileY, tileLayers.ground);
+        if(tile?.type !== objectTypes.seaTile) return;
+
+        if(isNotSeaTile(gridStore, globalTileX - 1, globalTileY)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX + 1, globalTileY)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX, globalTileY - 1)) seaShoreTiles.push(tile);
+        else if(isNotSeaTile(gridStore, globalTileX, globalTileY + 1)) seaShoreTiles.push(tile);
+    });
+
+    return seaShoreTiles;
+}
+
+function findWeightedCenterForShoreTiles(listenerPixelX, listenerPixelY, gridStore, config) {
+    const sizeUnitsConverter = gridStore.getBorder().getSizeUnitsConverter();
+    const chunkX = sizeUnitsConverter.chunkXFromPixelX(listenerPixelX);
+    const chunkY = sizeUnitsConverter.chunkYFromPixelY(listenerPixelY);
+    const maxDistance = config.audio.surf['3d'].maxDistanceInPixel;
+    const radiusInChunk = Math.ceil(maxDistance / Math.min(sizeUnitsConverter.chunkWidthInPixels(), sizeUnitsConverter.chunkHeightInPixels()));
+    const halfTileWidth = sizeUnitsConverter.tileWidth / 2;
+    const halfTileHeight = sizeUnitsConverter.tileHeight / 2;
+
+    let sumWeight = 0, sumX = 0, sumY = 0;
+    gridStore.forEachChunkInChunkRadius(chunkX, chunkY, radiusInChunk, chunk => {
+        for(const tile of chunk.seaShoreTiles) {
+            const tileCenterX = tile.x + halfTileWidth;
+            const tileCenterY = tile.y + halfTileHeight;
+            const distance = Math.hypot(tileCenterX - listenerPixelX, tileCenterY - listenerPixelY);
+            if(distance >= maxDistance) continue;
+
+            const weight = Math.pow((1 - distance / maxDistance), 3);
+            sumWeight += weight;
+            sumX += tileCenterX * weight;
+            sumY += tileCenterY * weight;
+        }
+    });
+    return sumWeight > 0 ? { x: sumX / sumWeight, y: sumY / sumWeight } : null;
+}
+
+function findAllSeaShoreTiles(gridStore) {
+    for(const chunk of gridStore.chunks) chunk.seaShoreTiles = findSeaShoreTiles(chunk, gridStore);
+}
+
+function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
+    const point = findWeightedCenterForShoreTiles(player.x, player.y, gridStore, config);
+    if(!point) {
+        audioManager.stop(surfVoice);
+        return null;
+    }
+
+    if(!surfVoice) surfVoice = audioManager.playAs3D(config.audio.surf.key, point.x, point.y);
+    else audioManager.setVoicePosition(surfVoice, point.x, point.y);
+    return surfVoice;
+}
+
+
+function createTile(globalTileX, globalTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter, sceneGraph) {
+    const tile = poolManager.acquire(tileType, () => ({
+        type: tileType,
+        sprite: new Sprite()
+    }));
+    tile.x = sizeUnitsConverter.leftPixelOfTile(globalTileX);
+    tile.y = sizeUnitsConverter.topPixelOfTile(globalTileY);
+    tile.layer = layerName;
+    tile.sprite.texture = texture;
+
+    const localTileX = globalTileX - chunk.tileLeft;
+    const localTileY = globalTileY - chunk.tileTop;
+    sceneGraph.addTileSprite(chunk.tileSpritesContainer, tile.sprite, localTileX, localTileY, sizeUnitsConverter);
+    chunk.setTile(localTileX, localTileY, layerName, tile);
 }
 
 function createTreeSprite(treeMeta) {
@@ -502,338 +578,905 @@ function createTreeSprite(treeMeta) {
     return treeSprite;
 }
 
-function createTree(treeMeta, chunk) {
-    const tree = allPools[treeMeta.treeType].acquire(() => ({
+function createTree(treeMeta, chunk, poolManager, border, sceneGraph) {
+    const tree = poolManager.acquire(treeMeta.treeType, () => ({
         type: treeMeta.treeType,
         sprite: createTreeSprite(treeMeta)
     }));
     tree.x = treeMeta.globalPixelX;
     tree.y = treeMeta.globalPixelY;
-    setPositionInObjectsSpriteContainer(tree.sprite, tree.x, tree.y);
-    tree.sprite.zIndex = tree.y;
+    sceneGraph.setObjSpritePosition(tree.sprite, tree.x, tree.y, border);
 
-    chunk.addToChunk(tree, tree.type);
-    objectsSpriteContainer.addChild(tree.sprite);
+    chunk.addObj(tree, tree.type);
+    sceneGraph.addObjSprite(tree.sprite);
 }
 
-function generateChunksFor(pixelX, pixelY) {
+function createDungeonEntranceSprite(dungeonEntranceMeta) {
+    const tombEntranceSprite = new Sprite(Assets.get(dungeonEntranceMeta.dungeonType));
+    tombEntranceSprite.anchor.set(0.5, 1);
+    return tombEntranceSprite;
+}
+
+function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, sceneGraph, collisionManager, config) {
+    const dungeonEntrance = poolManager.acquire(objectTypes.tomb, () => {
+        const result = {
+            type: dungeonEntranceMeta.dungeonType,
+            sprite: createDungeonEntranceSprite(dungeonEntranceMeta)
+        };
+        const bodyWidth = result.sprite.width * config.mapGenerator.dungeons.bodyWidthNormalized;
+        const bodyHeight = result.sprite.height * config.mapGenerator.dungeons.bodyHeightNormalized;
+        result.body = collisionManager.createRectCollider(dungeonEntranceMeta.globalPixelX, dungeonEntranceMeta.globalPixelY, bodyWidth, bodyHeight, 0.5, 1, result);
+        return result;
+    });
+    dungeonEntrance.x = dungeonEntranceMeta.globalPixelX;
+    dungeonEntrance.y = dungeonEntranceMeta.globalPixelY;
+    collisionManager.setPosition(dungeonEntrance.body, dungeonEntrance.x, dungeonEntrance.y);
+    sceneGraph.setObjSpritePosition(dungeonEntrance.sprite, dungeonEntrance.x, dungeonEntrance.y, border);
+
+    chunk.addObj(dungeonEntrance, dungeonEntrance.type);
+    sceneGraph.addObjSprite(dungeonEntrance.sprite);
+    collisionManager.registerBody(dungeonEntrance.body, dungeonEntrance.type);
+}
+
+function removeChunksWithAllObjs(removedChunks, game, poolManager) {
+    for(let chunk of removedChunks) {
+        game.view.sceneGraph.destroyTileChunkContainer(chunk.tileSpritesContainer);
+        chunk.forEachTile((globalTileX, globalTileY, localTileXInChunk, localTileYInChunk, layerName, tile) => poolManager.release(tile.type, tile));
+        chunk.forEachObj((obj, objType) => game.releaseObj(obj));
+    }
+}
+
+function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, collisionManager, config) {
+    const mapGenerationOutput = {};
+    for(let chunk of chunks) {
+        chunk.tileSpritesContainer = sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
+
+        const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
+
+        for(const tile of tiles) createTile(tile.globalTileX, tile.globalTileY, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter, sceneGraph);
+        for(const treeMeta of trees) createTree(treeMeta, chunk, poolManager, border, sceneGraph);
+        if(dungeonEntrance && dungeonEntrance.dungeonType === objectTypes.tomb) createDungeonEntrance(dungeonEntrance, chunk, poolManager, border, sceneGraph, collisionManager, config);
+
+        const countGrassTiles = tiles.filter(tile => tile.tileType === objectTypes.grassTile).length;
+        chunk.hasSlimeSpawner = (countGrassTiles / sizeUnitsConverter.chunkAreaInTiles() >= config.slime.minGrassTilePercentForSpawn)
+            && noiseGenerator.noise(chunk.chunkX, chunk.chunkY) <= config.slime.spawnerProbabilityInChunk;
+    }
+}
+
+function recenterWorldOnPixel(pixelX, pixelY, game, gridStore, lightManager, collisionManager, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, config) {
     const result = gridStore.shiftCenterToPixel(pixelX, pixelY);
 
     for(let chunk of result.retainedChunks) {
-        const localLeftOfChunk = gridStore.localLeftPixelOfChunkInGrid(chunk.chunkX);
-        const localTopOfChunk = gridStore.localTopPixelOfChunkInGrid(chunk.chunkY);
-        chunk.tileSpritesContainer.position.set(localLeftOfChunk, localTopOfChunk);
-
-        chunk.forEachObj((obj, objType) => {
-            const spriteLocalX = gridStore.localPixelXInGrid(obj.x);
-            const spriteLocalY = gridStore.localPixelYInGrid(obj.y);
-            obj.sprite.position.set(spriteLocalX, spriteLocalY);
-            obj.sprite.zIndex = obj.y;
-        });
+        sceneGraph.setPositionOfTileChunkContainer(chunk.tileSpritesContainer, chunk.chunkX, chunk.chunkY, result.newBorder);
+        chunk.forEachObj((obj, objType) => sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder));
     }
-
-    for(let chunk of result.removedChunks) {
-        chunk.tileSpritesContainer.removeFromParent();
-        chunk.tileSpritesContainer.destroy({ children: false });
-
-        chunk.forEachObj((obj, objType) => {
-            obj.sprite.removeFromParent();
-            collisionManager.unregisterBody(obj.body);
-            allPools[obj.type].release(obj);
-        });
-        chunk.forEachTileContainer((globalTileX, globalTileY, localTileXInChunk, localTileYInChunk, tileContainer) => {
-            const tile = tileContainer.tile;
-            allPools[tile.type].release(tile);
-        });
-    }
-
-    for(let chunk of result.createdChunks) {
-        chunk.tileSpritesContainer = new Container();
-        chunk.tileSpritesContainer.cullable = true;
-        const localLeftOfChunk = gridStore.localLeftPixelOfChunkInGrid(chunk.chunkX);
-        const localTopOfChunk = gridStore.localTopPixelOfChunkInGrid(chunk.chunkY);
-        chunk.tileSpritesContainer.position.set(localLeftOfChunk, localTopOfChunk);
-
-        let countGrassTiles = 0;
-        chunk.forEachTileCoords((tileGlobalX, tileGlobalY, localTileXInChunk, localTileYInChunk) => {
-            mapGenerator.generate(tileGlobalX, tileGlobalY);
-
-            const tileType = mapGenerator.getTileType();
-            createTile(
-                sizeUnitsConverter.leftPixelOfTile(tileGlobalX),
-                sizeUnitsConverter.topPixelOfTile(tileGlobalY),
-                localTileXInChunk,
-                localTileYInChunk,
-                tileType,
-                chunk
-            );
-
-            const treeMeta = mapGenerator.getTree();
-            if (treeMeta) createTree(treeMeta, chunk);
-
-            if(tileType === objectTypes.grassTile) ++countGrassTiles;
-        });
-        chunk.hasSlimeSpawner = (countGrassTiles / sizeUnitsConverter.chunkAreaInTiles() >= Config.slime.minGrassTilePercentForSpawn)
-            && mapGenerator.noise(chunk.chunkX, chunk.chunkY) <= Config.slime.spawnerProbabilityInChunk;
-
-        allTileSpritesContainer.addChild(chunk.tileSpritesContainer);
-    }
+    poolManager.forEachUsed(objectTypes.explosion, obj => {
+        sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder);
+        lightManager.setLightPointPosition(obj.lightPoint, obj.x, obj.y, result.newBorder);
+    });
+    removeChunksWithAllObjs(result.removedChunks, game, poolManager);
+    populateChunks(result.createdChunks, result.newBorder, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, collisionManager, config);
+    findAllSeaShoreTiles(gridStore);
 }
 
 
-function createMinimap(viewportWidth, viewportHeight, minimapConfig) {
-    eventManager.registerInbox('Minimap', InputEvents.KeyM, InputEvents.MouseWheel, InputEvents.MouseDown, InputEvents.MouseUp, InputEvents.MouseMove);
-
-    minimap = {
+function createMinimap(eventManager, viewportWidth, viewportHeight, sceneGraph, minimapConfig) {
+    const minimap = {
         container: new Container(),
         staticObjects: new Graphics(),
         viewportWidth,
         viewportHeight,
         scale: minimapConfig.defaultScale,
+        minScale: minimapConfig.minScale,
+        maxScale: minimapConfig.maxScale,
         scroll: { isScrolling: false, scrollRecentX: 0, scrollRecentY: 0 }
     };
 
+    eventManager.registerInbox('Minimap', InputEvents.KeyM, 'scaleMinimap', InputEvents.PointerDown, InputEvents.PointerUp, InputEvents.PointerMove, InputEvents.Resize);
+    minimap.container.eventMode = 'static';
+    minimap.container.on('pointerupoutside', event => eventManager.pushEvent(InputEvents.PointerUp, event));
+    minimap.container.on('pointerup', event => eventManager.pushEvent(InputEvents.PointerUp, event));
+    minimap.container.on('pointerdown', event => eventManager.pushEvent(InputEvents.PointerDown, event));
+    minimap.container.on('globalpointermove', event => eventManager.pushEvent(InputEvents.PointerMove, event));
+    minimap.container.on('wheel', event => eventManager.pushEvent('scaleMinimap', event));
+
     minimap.container.addChild(minimap.staticObjects);
     minimap.container.visible = false;
+    resizeMinimap(minimap, viewportWidth, viewportHeight);
+    sceneGraph.addHud(minimap.container);
 
-    resizeMinimap(viewportWidth, viewportHeight);
+    return minimap;
 }
 
-function resizeMinimap(viewportWidth, viewportHeight) {
+function destroyMinimap(minimap, eventManager) {
+    eventManager.unregisterInbox('Minimap');
+    minimap.container?.destroy({ children: true });
+}
+
+function resizeMinimap(minimap, viewportWidth, viewportHeight) {
+    if(!minimap?.container || minimap.container.destroyed) return;
     minimap.viewportWidth = viewportWidth;
     minimap.viewportHeight = viewportHeight;
+    const prevSizeInPixel = minimap.sizeInPixel;
     minimap.sizeInPixel = Math.min(viewportWidth, viewportHeight) * minimap.scale;
     minimap.container.setSize(minimap.sizeInPixel, minimap.sizeInPixel);
-    alignMinimapToCenter();
+    keepMinimapCenter(minimap, prevSizeInPixel);
 }
 
-function alignMinimapToCenter() {
+function alignMinimapToCenter(minimap) {
     minimap.left = (minimap.viewportWidth - minimap.sizeInPixel) / 2;
     minimap.top = (minimap.viewportHeight - minimap.sizeInPixel) / 2;
     minimap.container.position.set(minimap.left, minimap.top);
 }
 
-function repaintMinimap() {
+function keepMinimapCenter(minimap, prevSizeInPixel) {
+    if(prevSizeInPixel != null) {
+        const sizeDelta = minimap.sizeInPixel - prevSizeInPixel;
+        minimap.left -= sizeDelta / 2;
+        minimap.top -= sizeDelta / 2;
+        minimap.container.position.set(minimap.left, minimap.top);
+    }
+}
+
+function repaintMinimap(minimap, poolManager, border, sizeUnitsConverter) {
     if(!minimap.container.visible) return;
 
     minimap.staticObjects.clear();
 
-    drawTilesOnMinimap(objectTypes.sandTile, 0xFFFF00);
-    drawTilesOnMinimap(objectTypes.waterTile, 0x000080);
-    drawTilesOnMinimap(objectTypes.grassTile, 0x41980A);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.sandTile, 0xFFFF00);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.seaTile, 0x000080);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.grassTile, 0x41980A);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.rockFloorTile, 0x4C3732);
 
     drawObjectsOnMinimap(
+        minimap, poolManager, border,
         objectTypes.littleOak,
         objectTypes.heightOak,
         objectTypes.bigOak,
         objectTypes.deadLittleOak,
         objectTypes.deadHeightOak,
-        objectTypes.deadBigOak
+        objectTypes.deadBigOak,
+        objectTypes.tomb
     );
 
     minimap.container.setSize(minimap.sizeInPixel, minimap.sizeInPixel);
 }
 
-function drawTilesOnMinimap(tileType, color) {
-    allPools[tileType].forEachUsed(tile => {
-        const viewX = gridStore.localPixelXInGrid(tile.x);
-        const viewY = gridStore.localPixelYInGrid(tile.y);
+function drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, tileType, color) {
+    poolManager.forEachUsed(tileType, tile => {
+        const viewX = border.localPixelXFromGlobalPixelX(tile.x);
+        const viewY = border.localPixelYFromGlobalPixelY(tile.y);
         minimap.staticObjects.rect(viewX, viewY, sizeUnitsConverter.tileWidth, sizeUnitsConverter.tileHeight);
     });
     minimap.staticObjects.fill(color);
 }
 
-function drawObjectsOnMinimap(...objTypes) {
+function drawObjectsOnMinimap(minimap, poolManager, border, ...objTypes) {
     const allObjects = [];
-    objTypes.forEach(objType => allPools[objType].copyUsedItemsTo(allObjects));
+    poolManager.copyUsedItemsTo(objTypes, allObjects);
     allObjects.sort((a, b) => a.y - b.y);
 
     const matrixByObjType = {};
     for(let obj of allObjects) {
-        const texture = Assets.get(obj.type);
+        const texture = obj.sprite.texture;
+
+        const viewX = border.localPixelXFromGlobalPixelX(obj.x) - texture.width * obj.sprite.anchor.x;
+        const viewY = border.localPixelYFromGlobalPixelY(obj.y) - texture.height * obj.sprite.anchor.y;
+
         const { frame, source } = texture;
         const matrix = matrixByObjType[obj.type] ??= new Matrix(frame.width / source.width, 0, 0, frame.height / source.height, frame.x / source.width, frame.y / source.height).invert();
-
-        const viewX = gridStore.localPixelXInGrid(obj.x) - texture.width * obj.sprite.anchor.x;
-        const viewY = gridStore.localPixelYInGrid(obj.y) - texture.height * obj.sprite.anchor.y;
         minimap.staticObjects.rect(viewX, viewY, texture.width, texture.height).fill({ texture, matrix });
     }
 }
 
-function switchMinimapVisibility() {
-    if(eventManager.hasThenClear('Minimap', InputEvents.KeyM)) {
+function switchMinimapVisibility(minimap, poolManager, border, sizeUnitsConverter, eventManager) {
+    if(eventManager.pullEvent('Minimap', InputEvents.KeyM)) {
         minimap.container.visible = !minimap.container.visible;
-        repaintMinimap();
-        alignMinimapToCenter();
+        if(!minimap.container.visible) return;
+
+        repaintMinimap(minimap, poolManager, border, sizeUnitsConverter);
+        alignMinimapToCenter(minimap);
     }
 }
 
-function scaleMinimap() {
+function scaleMinimap(minimap, eventManager) {
     if(!minimap.container.visible) return;
 
-    const event = eventManager.getThenClear('Minimap', InputEvents.MouseWheel);
+    const event = eventManager.pullEvent('Minimap', 'scaleMinimap');
     if(!event) return;
 
     minimap.scale += event.deltaY > 0 ? -0.1 : 0.1;
-    minimap.scale = Math.clamp(minimap.scale, Config.minimap.minScale, Config.minimap.maxScale);
-    resizeMinimap(minimap.viewportWidth, minimap.viewportHeight);
+    minimap.scale = MathUtil.clamp(minimap.scale, minimap.minScale, minimap.maxScale);
+    resizeMinimap(minimap, minimap.viewportWidth, minimap.viewportHeight);
 }
 
-function scrollMinimap() {
-    const mouseDownEvent = eventManager.getThenClear('Minimap', InputEvents.MouseDown);
-    if(mouseDownEvent) {
+function scrollMinimap(minimap, eventManager) {
+    const pointerDownEvent = eventManager.pullEvent('Minimap', InputEvents.PointerDown);
+    if(pointerDownEvent) {
         minimap.scroll.isScrolling = true;
-        minimap.scroll.scrollRecentX = mouseDownEvent.clientX;
-        minimap.scroll.scrollRecentY = mouseDownEvent.clientY;
+        minimap.scroll.scrollRecentX = pointerDownEvent.global.x;
+        minimap.scroll.scrollRecentY = pointerDownEvent.global.y;
     }
 
-    const mouseMoveEvent = eventManager.getThenClear('Minimap', InputEvents.MouseMove);
-    if(mouseMoveEvent && minimap.scroll.isScrolling) {
-        minimap.left += mouseMoveEvent.clientX - minimap.scroll.scrollRecentX;
-        minimap.top += mouseMoveEvent.clientY - minimap.scroll.scrollRecentY;
+    const pointerMoveEvent = eventManager.pullEvent('Minimap', InputEvents.PointerMove);
+    if(pointerMoveEvent && minimap.scroll.isScrolling) {
+        minimap.left += pointerMoveEvent.global.x - minimap.scroll.scrollRecentX;
+        minimap.top += pointerMoveEvent.global.y - minimap.scroll.scrollRecentY;
         minimap.container.position.set(minimap.left, minimap.top);
-        minimap.scroll.scrollRecentX = mouseMoveEvent.clientX;
-        minimap.scroll.scrollRecentY = mouseMoveEvent.clientY;
+        minimap.scroll.scrollRecentX = pointerMoveEvent.global.x;
+        minimap.scroll.scrollRecentY = pointerMoveEvent.global.y;
     }
 
-    const mouseUpEvent = eventManager.getThenClear('Minimap', InputEvents.MouseUp);
-    if(mouseUpEvent) {
+    const pointerUpEvent = eventManager.pullEvent('Minimap', InputEvents.PointerUp);
+    if(pointerUpEvent) {
         minimap.scroll.isScrolling = false;
     }
 }
 
+function updateMinimapView(minimap, poolManager, border, sizeUnitsConverter, eventManager) {
+    const resizeEvent = eventManager.pullEvent('Minimap', InputEvents.Resize);
+    if(resizeEvent) resizeMinimap(minimap, resizeEvent.windowWidth, resizeEvent.windowHeight);
 
-function updateCamera() {
-    camera.followIfOutOfDeadZone(player.x, player.y);
-    const stageX = camera.toViewportPixelX(gridStore.border.pixelLeft);
-    const stageY = camera.toViewportPixelY(gridStore.border.pixelTop);
-    gameObjects.position.set(stageX, stageY);
+    switchMinimapVisibility(minimap, poolManager, border, sizeUnitsConverter, eventManager);
+    scaleMinimap(minimap, eventManager);
+    scrollMinimap(minimap, eventManager);
 }
 
 
-function update(ticker) {
-    //Обновляем модель
-    calendar.updateCurrentTime(ticker.deltaMS);
-    movePlayer(ticker.deltaMS);
-    updateAllFireballs(ticker.deltaMS);
-    spawnSlimes(ticker.deltaMS);
-    updateAllSlimes(ticker.deltaMS);
-    playerAttack();
+function updateHUD(uiManager, player) {
+    uiManager.setEnergy(player.energy.currentEnergy, player.energy.maxEnergy, player.energy.receivedDamaged);
+}
 
-    //Подгружаем и выгружаем часть карты при необходимости
-    if(gridStore.checkDistanceToBorder(player.x, player.y, Config.grid.loadDistanceInChunk)) {
-        generateChunksFor(player.x, player.y);
-        repaintMinimap();
+
+function setAnimation(obj, spritesheetName, animationName, onComplete = null) {
+    if(obj.animationName === animationName && obj.sprite.playing) return;
+
+    const spritesheet = Assets.get(spritesheetName);
+    const texture = spritesheet?.animations[animationName];
+    if(texture) {
+        const animationConfig = spritesheet.data.animationsConfig[animationName];
+        obj.sprite.textures = texture;
+        obj.sprite.animationSpeed = animationConfig.frameRate;
+        obj.sprite.loop = animationConfig.loop;
+        obj.sprite.onComplete = onComplete;
+        obj.animationName = animationName;
+
+        obj.sprite.gotoAndPlay(0);
+    } else {
+        throw `Invalid animation name '${animationName}' in spritesheet '${spritesheetName}'`;
+    }
+}
+
+class SceneGraph {
+    constructor() {
+        this.stage = new Container();
+        this.gameObjects = new Container();
+        this.allTileSpritesContainer = new Container();
+        this.objectsSpriteContainer = new Container();
+        this.debugLayer = new Container();
+        this.overlayLayer = new Container();
+
+        this.gameObjects.addChild(this.allTileSpritesContainer, this.objectsSpriteContainer, this.debugLayer);
+        this.stage.addChild(this.gameObjects, this.overlayLayer);
     }
 
-    //Поиск коллизий
-    collisionManager.handleCollisions(allCollisionHandler);
+    createTileChunkContainer(chunkX, chunkY, border) {
+        const container = new Container();
+        container.cullable = true;
+        this.setPositionOfTileChunkContainer(container, chunkX, chunkY, border);
+        this.allTileSpritesContainer.addChild(container);
+        return container;
+    }
 
-    //Отрисовываем игровые объекты
-    updateCamera();
-    updatePlayerView();
-    updateAllFireballsView();
-    updateAllExplosionsView();
-    updateAllSlimesView();
+    destroyTileChunkContainer(container) {
+        container?.removeFromParent();
+        container?.destroy({ children: false });
+    }
 
-    //Обновляем шейдеры
-    updateShader();
+    setPositionOfTileChunkContainer(container, chunkX, chunkY, border) {
+        const localLeftOfChunk = border.localLeftPixelOfChunkFromGlobalChunkX(chunkX);
+        const localTopOfChunk = border.localTopPixelOfChunkFromGlobalChunkY(chunkY);
+        container.position.set(localLeftOfChunk, localTopOfChunk);
+    }
 
-    //Перерисовываем миникарту по необходимости
-    switchMinimapVisibility();
-    scaleMinimap();
-    scrollMinimap();
+    addTileSprite(chunkContainer, sprite, localTileX, localTileY, sizeUnitsConverter) {
+        const leftTilePixel = sizeUnitsConverter.leftPixelOfTile(localTileX);
+        const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileY);
+        sprite.setSize(sizeUnitsConverter.tileWidthInPixels(), sizeUnitsConverter.tileHeightInPixels());
+        sprite.position.set(leftTilePixel, topTilePixel);
+        chunkContainer.addChild(sprite);
+    }
 
-    //Отрисовываем границы физических тел для дебага физики
-    //debugDrawAllPhysicsBodies();
 
-    renderer.render(stage);
+    addObjSprite(sprite) {
+        this.objectsSpriteContainer.addChild(sprite);
+    }
+
+    setObjSpritePosition(sprite, x, y, border, zIndexOffset = 0) {
+        const localX = border.localPixelXFromGlobalPixelX(x);
+        const localY = border.localPixelYFromGlobalPixelY(y);
+        sprite.position.set(localX, localY);
+        sprite.zIndex = y + zIndexOffset;
+    }
+
+
+    addWorldDebugGraphics(graphics) {
+        this.debugLayer.addChild(graphics);
+    }
+
+    addHud(displayObject) {
+        this.overlayLayer.addChild(displayObject);
+    }
+
+    applyCameraTransform(camera, border) {
+        const stageX = camera.toViewportPixelX(border.pixelLeft);
+        const stageY = camera.toViewportPixelY(border.pixelTop);
+        this.gameObjects.position.set(stageX, stageY);
+        this.gameObjects.scale.set(camera.getScale());
+    }
 }
 
-async function setup() {
-    //Загружаем ресурсы
-    await loadTextures();
-    await loadShaders();
-    await loadConfig();
+class Game {
+    #initialized = false;
+    #resizeObserver = null;
 
-    //Инициализируем основные хранилища данных и модель
-    sizeUnitsConverter = new SizeUnitsConverter(Config.sizeUnitsConverter);
-    mapGenerator = new MapGenerator(sizeUnitsConverter, Config.mapGenerator);
-    gridStore = new GridStore(sizeUnitsConverter, Config.grid);
-    eventManager = new EventManager();
-    calendar = new Calendar(Config.time);
-    allPools = Object.fromEntries(
-        Object.values(objectTypes)
-            .filter(objType => objType !== objectTypes.player)
-            .map(objType => [objType, new UnorderedPool()])
-    );
-    spawnSlimeTimer = IntervalTimer.ofSeconds(Config.slime.spawnRateInSec);
+    constructor() {
+        this.config = {};
+        this.poolManager = new PoolManager();
+        this.tiledParser = new TiledParser();
+        this.uiManager = new UIManager();
+        this.lightManager = null;
+        this.collisionManager = new CollisionManager();
+        this.audioManager = new AudioManager();
+        this.sceneManager = new SceneManager();
+        this.camera = null;
+        this.eventManager = new EventManager();
 
-    //Подготавливаем обработку коллизий
-    collisionManager = new CollisionManager();
+        this.view = {
+            domContainer: null,
+            renderer: null,
+            sceneGraph: null,
+            debugGraphics: null
+        };
 
-    //Создаем Renderer
-    const domContainer = document.querySelector('.canvasContainer');
-    renderer = new WebGLRenderer();
-    await renderer.init({
-        background: '#1099BB',
-        width: domContainer.clientWidth,
-        height: domContainer.clientHeight
-    });
-    domContainer.appendChild(renderer.canvas);
+        this.session = {
+            seed: null,
+            calendar: null,
+            player: null,
+            noiseGenerator: null
+        };
+    }
 
-    //Создаем контейнеры для спрайтов и отладочную графику для физики
-    camera = new Camera(domContainer.clientWidth, domContainer.clientHeight, Config.camera);
-    stage = new Container();
-    gameObjects = new Container();
-    createMinimap(domContainer.clientWidth, domContainer.clientHeight, Config.minimap);
-    allTileSpritesContainer = new Container();
-    objectsSpriteContainer = new Container();
-    debugPhysicsGraphics = new Graphics();
-    gameObjects.addChild(allTileSpritesContainer, objectsSpriteContainer, debugPhysicsGraphics);
-    stage.addChild(gameObjects, minimap.container);
+    async init() {
+        if(this.#initialized) throw new Error('Game already initialized.');
 
-    //Создаем игровые объекты вместе с их спрайтами и физическими телами
-    createPlayer(Config.player);
-    generateChunksFor(player.x, player.y);
-    camera.centerOn(player.x, player.y);
+        await this.#loadConfig();
+        await Promise.all([
+            Assets.load(this.#buildPixiAssetDescriptors(this.config)),
+            this.audioManager.loadAllAudioFor(this.config.audio)
+        ]);
+        await this.#prepareUI();
+        this.#subscribeOnEvents();
 
-    //Подключаем шейдеры
-    nightShader = createShader();
-    gameObjects.filters = [nightShader];
+        this.#initialized = true;
+    }
 
-    //Подписываемся на внешние события
-    window.addEventListener('resize', () => {
-        camera.resize(domContainer.clientWidth, domContainer.clientHeight);
-        renderer.resize(domContainer.clientWidth, domContainer.clientHeight);
-        resizeMinimap(domContainer.clientWidth, domContainer.clientHeight);
-    });
-    document.addEventListener('keydown', event => {
-        eventManager.pushEvent(event.code, event);
-    });
-    document.addEventListener('keyup', event => {
-        eventManager.clearEventForAll(event.code);
-    });
-    document.addEventListener('click', event => {
-        if(!minimap.container.visible) eventManager.pushEvent(InputEvents.MouseClick, event);
-    });
-    document.addEventListener('wheel', event => {
-        eventManager.pushEvent(InputEvents.MouseWheel, event);
-    });
-    document.addEventListener('mousedown', event => {
-        eventManager.pushEvent(InputEvents.MouseDown, event);
-    });
-    document.addEventListener('mouseup', event => {
-        eventManager.pushEvent(InputEvents.MouseUp, event);
-    });
-    document.addEventListener('mousemove', event => {
-        eventManager.pushEvent(InputEvents.MouseMove, event);
-    });
+    startNewSession(seed) {
+        this.session.calendar = new Calendar(this.config.time);
+        this.session.noiseGenerator = new NoiseGenerator(seed);
+        this.session.player = createPlayer(0, 0, this.collisionManager, this.eventManager, this.view.sceneGraph, this.config);
+        this.sceneManager.startScene(new MainScene(this));
+    }
 
-    //Инициализируем и запускаем game loop
-    ticker = new Ticker();
-    ticker.add((ticker) => update(ticker));
-    ticker.start();
+    removeCurrentSession() {
+        this.sceneManager.stopCurrentScene();
+        destroyPlayer(this.session.player, this);
+        this.eventManager.clearAllEvents();
+        this.view.debugGraphics.clear();
+        this.view.renderer.render(this.view.sceneGraph.stage);
+
+        this.session.calendar = null;
+        this.session.noiseGenerator = null;
+        this.session.player = null;
+    }
+
+    pauseOrResumeGame() {
+        if(this.sceneManager.isCurrentSceneRunning()) {
+            const currentSeed = this.session.noiseGenerator.getSeed();
+            this.sceneManager.pauseCurrentScene();
+            this.uiManager.showGamePauseModal(
+                currentSeed,
+                () => {
+                    this.uiManager.hideGamePauseModal();
+                    this.sceneManager.resumeCurrentScene();
+                    this.audioManager.resumeAll();
+                },
+                () => {
+                    this.uiManager.hideGamePauseModal();
+                    this.removeCurrentSession();
+                    this.startNewSession(currentSeed);
+                },
+                () => {
+                    this.uiManager.hideGamePauseModal();
+                    this.uiManager.hideHud();
+                    this.removeCurrentSession();
+                    this.uiManager.showMainMenu(
+                        this.getNewSeed(),
+                        seed => {
+                            this.uiManager.hideMainMenu();
+                            this.uiManager.showHud();
+                            this.startNewSession(seed);
+                        }
+                    );
+                });
+            this.audioManager.pauseAll();
+        } else if(this.sceneManager.isCurrentScenePaused()) {
+            this.uiManager.hideGamePauseModal();
+            this.sceneManager.resumeCurrentScene();
+            this.audioManager.resumeAll();
+        }
+    }
+
+    gameOver() {
+        const currentSeed = this.session.noiseGenerator.getSeed();
+        this.removeCurrentSession();
+        this.uiManager.showGameOverModal(
+            currentSeed,
+            () => {
+                this.uiManager.hideGameOverModal();
+                this.startNewSession(currentSeed);
+            },
+            () => {
+                this.uiManager.hideGameOverModal();
+                this.uiManager.hideHud();
+                this.uiManager.showMainMenu(
+                    this.getNewSeed(),
+                    seed => {
+                        this.uiManager.hideMainMenu();
+                        this.uiManager.showHud();
+                        this.startNewSession(seed);
+                    }
+                );
+            }
+        );
+    }
+
+    getNewSeed() {
+        return game.config.mapGenerator.seed ?? MathUtil.randomIntegerInRange(0, 1_000_000);
+    }
+
+    updateCamera(border, globalPixelX, globalPixelY) {
+        const scaleEvent = this.eventManager.pullEvent('Camera', 'scaleWorld');
+        if(scaleEvent) this.camera.scaleBy(scaleEvent.deltaY > 0 ? -0.1 : 0.1);
+
+        this.camera.followIfOutOfDeadZone(globalPixelX, globalPixelY);
+        this.view.sceneGraph.applyCameraTransform(this.camera, border);
+        this.lightManager.updateLightPointContainerTransform(this.camera, border);
+    }
+
+    releaseObj(obj) {
+        obj.sprite?.removeFromParent();
+        obj.sprite?.stop?.();
+        this.lightManager.unregisterLightPointSprite(obj.lightPoint);
+        this.collisionManager.unregisterBody(obj.body);
+        this.poolManager.release(obj.type, obj);
+    }
+
+
+    async #loadConfig() {
+        this.config = await Assets.load({ alias: 'config', src: 'config/config.json' });
+    }
+
+    #buildPixiAssetDescriptors(config) {
+        const groups = [
+            { groupName: 'img', items: config.img },
+            { groupName: 'shaders', items: config.shaders, parser: 'text' },
+            { groupName: 'tiledMaps', items: config.tiledMaps }
+        ];
+
+        const seenKeys = new Set();
+        const descriptors = [];
+
+        for(const { groupName, items, parser } of groups) {
+            for(const [assetName, item] of Object.entries(items)) {
+                if(typeof item?.key !== 'string' || item.key.trim() === '') throw new Error(`Asset config "${groupName}.${assetName}": non-empty "key" is required`);
+                if(typeof item?.filePath !== 'string' || item.filePath.trim() === '') throw new Error(`Asset config "${groupName}.${assetName}": non-empty "filePath" is required`);
+                if(seenKeys.has(item.key)) throw new Error(`Duplicate asset key "${item.key}" in "${groupName}.${assetName}"`);
+
+                seenKeys.add(item.key);
+                descriptors.push(parser ? { alias: item.key, src: item.filePath, parser } : { alias: item.key, src: item.filePath });
+            }
+        }
+
+        return descriptors;
+    }
+
+    async #createRenderer(domContainer) {
+        const renderer = new WebGLRenderer();
+        await renderer.init({
+            background: '#1099BB',
+            width: domContainer.clientWidth,
+            height: domContainer.clientHeight
+        });
+        domContainer.appendChild(renderer.canvas);
+        return renderer;
+    }
+
+    async #prepareUI() {
+        this.view.domContainer = document.querySelector('#game-canvas-container');
+        this.view.renderer = await this.#createRenderer(this.view.domContainer);
+        this.view.sceneGraph = new SceneGraph();
+        this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph);
+
+        this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);
+        this.eventManager.registerInbox('Camera', 'scaleWorld');
+        this.lightManager = new LightManager(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, 0.5, this.view.sceneGraph.gameObjects, this.config);
+    }
+
+    #resize(width, height) {
+        this.camera.resize(width, height);
+        this.view.renderer.resize(width, height);
+        this.lightManager.resizePointLightingTexture(width, height);
+        this.eventManager.pushEvent(InputEvents.Resize, { windowWidth: width, windowHeight: height });
+    }
+
+    #subscribeOnEvents() {
+        this.#resizeObserver = new ResizeObserver(() => {
+            const width = this.view.domContainer.clientWidth;
+            const height = this.view.domContainer.clientHeight;
+            if(width > 0 && height > 0) this.#resize(width, height);
+        });
+        this.#resizeObserver.observe(this.view.domContainer);
+        document.addEventListener('keydown', event => {
+            if(event.key === 'Escape') {
+                if(event.repeat) return;
+                this.pauseOrResumeGame();
+            } else if(this.sceneManager.isCurrentSceneRunning()) {
+                this.eventManager.pushEvent(event.code, event);
+            }
+        });
+        document.addEventListener('keyup', event => this.eventManager.clearEventForAll(event.code));
+
+        this.view.sceneGraph.gameObjects.eventMode = 'static';
+        this.view.sceneGraph.gameObjects.on('pointertap', event => {
+            if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(InputEvents.PointerTap, event);
+        });
+        this.view.sceneGraph.gameObjects.on('wheel', event => {
+            if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent('scaleWorld', event);
+        });
+    }
 }
 
-setup();
+
+class DebugGraphics {
+    constructor(sceneGraph) {
+        this.physicsGraphics = new Graphics();
+        sceneGraph.addWorldDebugGraphics(this.physicsGraphics);
+    }
+
+    drawAllPhysicsBodies(border, collisionManager) {
+        this.physicsGraphics.clear().setStrokeStyle({ width: 2, color: 0x00ff00 });
+
+        collisionManager.forEachRegisteredBody(body => {
+            const width = collisionManager.getWidth(body);
+            const height = collisionManager.getHeight(body);
+
+            if(body.circleRadius > 0) {
+                const centerX = body.bounds.min.x + width / 2;
+                const centerY = body.bounds.min.y + height / 2;
+                const x = border.localPixelXFromGlobalPixelX(centerX);
+                const y = border.localPixelYFromGlobalPixelY(centerY);
+                this.physicsGraphics.circle(x, y, body.circleRadius).stroke();
+            } else {
+                const x = border.localPixelXFromGlobalPixelX(body.bounds.min.x);
+                const y = border.localPixelYFromGlobalPixelY(body.bounds.min.y);
+                this.physicsGraphics.rect(x, y, width, height).stroke();
+            }
+        });
+    }
+
+    clear() {
+        this.physicsGraphics.clear();
+    }
+}
+
+
+const tileLayersComposition = {
+    createTileLayers(layersMeta, gridStore, sceneGraph, onCreateTile) {
+        const border = gridStore.getBorder();
+        for(const chunk of gridStore.chunks) {
+            chunk.tileSpritesContainer = sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
+
+            for(const layerMeta of layersMeta) {
+                tileLayersComposition.createTiledLayerInChunk(layerMeta, chunk, onCreateTile);
+            }
+        }
+    },
+
+
+    createTiledLayerInChunk(layerMeta, chunk, onCreateTile) {
+        chunk.forEachTileCoords((globalTileX, globalTileY) => {
+            if(globalTileX < 0 || globalTileX >= layerMeta.layerData.widthInTile || globalTileY < 0 || globalTileY >= layerMeta.layerData.heightInTile) return;
+
+            const gid = layerMeta.layerData.tiles[globalTileX + globalTileY * layerMeta.layerData.widthInTile];
+            if(gid == null) return;
+
+            const texture = tileLayersComposition.getOrCreateTiledFrameTexture(layerMeta.layerData.frames[gid]);
+            onCreateTile(globalTileX, globalTileY, chunk, layerMeta, texture);
+        });
+    },
+
+    getOrCreateTiledFrameTexture(frameData) {
+        const cacheKey = `${frameData.tilesetName}_${frameData.tileTextureLeft}_${frameData.tileTextureTop}_${frameData.tileTextureWidth}_${frameData.tileTextureHeight}`;
+        let texture = Assets.cache.get(cacheKey);
+        if(!texture) {
+            const tilesetTexture = Assets.get(frameData.tilesetName);
+            const frame = new Rectangle(frameData.tileTextureLeft, frameData.tileTextureTop, frameData.tileTextureWidth, frameData.tileTextureHeight);
+            texture = new Texture({ source: tilesetTexture.source, frame });
+            Assets.cache.set(cacheKey, texture);
+        }
+        return texture;
+    }
+}
+
+
+class MainScene {
+    constructor(game, playerSpawnPoint = null) {
+        this.game = game;
+        this.playerSpawnPoint = playerSpawnPoint;
+
+        this.sizeUnitsConverter = null;
+        this.mapGenerator = null;
+        this.gridStore = null;
+        this.spawnSlimeTimer = null;
+        this.minimap = null;
+        this.surfVoice = null;
+    }
+
+    start() {
+        //Инициализируем основные хранилища данных и модель сцены
+        this.sizeUnitsConverter = new SizeUnitsConverter(this.game.config.mainScene.sizeUnitsConverter);
+        const border = new Border(this.sizeUnitsConverter);
+        this.gridStore = new GridStore(border);
+        this.mapGenerator = new MapGenerator(this.sizeUnitsConverter, this.game.session.noiseGenerator, this.game.config.mapGenerator);
+        this.spawnSlimeTimer = IntervalTimer.ofSeconds(this.game.config.slime.spawnRateInSec);
+        this.minimap = createMinimap(this.game.eventManager, this.game.view.domContainer.clientWidth, this.game.view.domContainer.clientHeight, this.game.view.sceneGraph, this.game.config.minimap);
+
+        //Находим точку спавна игрока
+        if(!this.playerSpawnPoint) this.playerSpawnPoint = this.#findSpawnPoint();
+
+        //Размещаем игрока и создаем игровые объекты сцены
+        placePlayerInScene(this.game.session.player, this.playerSpawnPoint.x, this.playerSpawnPoint.y, this.game.collisionManager, this.game.config);
+        this.gridStore.shiftCenterToPixel(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
+        this.game.camera.removeBounds().centerOn(this.playerSpawnPoint.x, this.playerSpawnPoint.y);
+        this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
+        populateChunks(this.gridStore.chunks, this.gridStore.getBorder(), this.game.poolManager, this.mapGenerator, this.sizeUnitsConverter, this.game.session.noiseGenerator, this.game.view.sceneGraph, this.game.collisionManager, this.game.config);
+        findAllSeaShoreTiles(this.gridStore);
+
+        //Включаем освещение
+        this.game.lightManager.enableAmbientLighting();
+
+        //Регистрируем обработку коллизий
+        this.game.collisionManager.registerHandler(objectTypes.fireball, objectTypes.slime, (fireball, slime) => {
+            handleFireballAndSlimeCollision(fireball, slime, this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config);
+        });
+        this.game.collisionManager.registerHandler(objectTypes.player, objectTypes.tomb, (player, tomb) => {
+            const returnPoint = { x: tomb.x, y: tomb.y + this.game.config.player.bodyHeight + 10 };
+            this.game.sceneManager.requestSceneSwitch(new TombScene(this.game, returnPoint));
+        });
+    }
+
+    update(ticker) {
+        this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
+
+        //Обновляем модель
+        this.game.session.calendar.addMs(ticker.deltaMS);
+        updatePlayer(this.game.session.player, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        spawnSlimes(this.game.session.calendar, this.spawnSlimeTimer, this.gridStore, this.game.poolManager, this.game.view.sceneGraph, this.game.collisionManager, this.game.config, ticker.deltaMS);
+        updateAllSlimes(this.game, this.game.poolManager, this.gridStore, this.game.collisionManager, this.game.session.player, this.game.audioManager, this.game.config, ticker.deltaMS);
+
+        //Поиск коллизий
+        this.game.collisionManager.handleCollisions();
+
+        //Подгружаем и выгружаем часть карты при необходимости
+        if(this.gridStore.getBorder().checkDistanceToBorder(this.game.session.player.x, this.game.session.player.y, this.game.config.mainScene.grid.loadDistanceInChunk)) {
+            recenterWorldOnPixel(this.game.session.player.x, this.game.session.player.y, this.game, this.gridStore, this.game.lightManager, this.game.collisionManager, this.game.poolManager, this.mapGenerator, this.sizeUnitsConverter, this.game.session.noiseGenerator, this.game.view.sceneGraph, this.game.config);
+            this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
+            repaintMinimap(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter);
+        }
+
+        this.surfVoice = updateSurfAmbient(this.gridStore, this.game.audioManager, this.game.session.player, this.surfVoice, this.game.config);
+
+        //Обновляем внешний вид игровых объектов
+        updatePlayerView(this.game.session.player, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
+        updateAllFireballsView(this.game.poolManager, this.game.lightManager, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
+        updateAllExplosionsView(this.game.poolManager, ticker);
+        updateAllSlimesView(this.game.poolManager, this.gridStore.getBorder(), this.game.view.sceneGraph, ticker);
+
+        //Обновляем освещение
+        this.game.lightManager.updateAmbientLighting(this.game.session.calendar, this.game.view.renderer);
+
+        //Обновляем внешний вид миникарту по необходимости
+        updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager);
+
+        //Обновляем видимые границы вокруг физических тел для дебага физики
+        //this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
+
+        //Отрисовываем игровой мир
+        this.game.view.renderer.render(this.game.view.sceneGraph.stage);
+
+        //Отрисовываем UI
+        updateHUD(this.game.uiManager, this.game.session.player);
+
+        checkGameOver(this.game.session.player, this.game);
+    }
+
+    stop() {
+        removeChunksWithAllObjs(this.gridStore.chunks, this.game, this.game.poolManager);
+        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => this.game.releaseObj(explosion));
+        destroyMinimap(this.minimap, this.game.eventManager);
+
+        this.game.lightManager.disableAmbientLighting();
+        this.game.collisionManager.unregisterAllBodies();
+        this.game.collisionManager.unregisterAllHandlers();
+        this.game.audioManager.stopAll();
+
+        this.surfVoice = null;
+        this.game.session.player.stepSound = null;
+    }
+
+
+    #findSpawnPoint() {
+        const spawnTileCoords = this.mapGenerator.findNearestTileWithType(this.game.config.mapGenerator.spawnPoint.startTileX, this.game.config.mapGenerator.spawnPoint.startTileY, this.game.config.mapGenerator.spawnPoint.maxRadiusInTile, this.game.config.mapGenerator.spawnPoint.step, objectTypes.grassTile)
+            ?? { tileX: this.game.config.mapGenerator.spawnPoint.startTileX, tileY: this.game.config.mapGenerator.spawnPoint.startTileY };
+        return {
+            x: this.sizeUnitsConverter.centerPixelXOfTile(spawnTileCoords.tileX),
+            y: this.sizeUnitsConverter.centerPixelYOfTile(spawnTileCoords.tileY)
+        };
+    }
+}
+
+class TombScene {
+    constructor(game, returnPoint) {
+        this.game = game;
+        this.returnPoint = returnPoint;
+
+        this.sizeUnitsConverter = null;
+        this.gridStore = null;
+    }
+
+    start() {
+        this.#initGrid(this.game.config.tombScene.sizeUnitsConverter);
+
+        const floorLayer = this.game.tiledParser.getTileLayer('tombMap', 'floor_layer');
+        const wallsLayer = this.game.tiledParser.getTileLayer('tombMap', 'walls/walls_layer');
+        const wallsDecorLayer = this.game.tiledParser.getTileLayer('tombMap', 'walls/walls_decor_layer');
+        const spawnPointsLayer = this.game.tiledParser.getObjLayerThenGroup('tombMap', 'spawn_points_layer', 'name');
+        const exitLayer = this.game.tiledParser.getObjLayer('tombMap', 'exit_layer');
+
+        const layersMeta = [
+            { layerData: floorLayer, tileType: objectTypes.tombFloorTile, layerName: tileLayers.ground },
+            { layerData: wallsLayer, tileType: objectTypes.tombWallTile, layerName: tileLayers.wall },
+            { layerData: wallsDecorLayer, tileType: objectTypes.tombWallDecorTile, layerName: tileLayers.wallDecor }
+        ];
+        tileLayersComposition.createTileLayers(layersMeta, this.gridStore, this.game.view.sceneGraph,
+            (globalTileX, globalTileY, chunk, layerMeta, texture) => {
+            createTile(globalTileX, globalTileY, layerMeta.tileType, layerMeta.layerName, texture, chunk, this.game.poolManager, this.sizeUnitsConverter, this.game.view.sceneGraph);
+        });
+
+        const { mapWidthInPixel, mapHeightInPixel, scaleX, scaleY } = this.#calcMapMetrics(floorLayer);
+
+        const playerSpawnPoint = spawnPointsLayer.objectsMap['player'][0];
+        const spawnX = playerSpawnPoint.left * scaleX;
+        const spawnY = playerSpawnPoint.top * scaleY;
+        placePlayerInScene(this.game.session.player, spawnX, spawnY, this.game.collisionManager, this.game.config);
+        this.game.camera
+            .setBounds(0, 0, mapWidthInPixel, mapHeightInPixel)
+            .centerOn(spawnX, spawnY);
+
+        this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
+
+        for(const exit of exitLayer.objects) {
+            this.#createTombExit(
+                exit.left * scaleX,
+                exit.top * scaleY,
+                exit.width * scaleX,
+                exit.height * scaleY,
+                this.game.poolManager,
+                this.game.collisionManager
+            );
+        }
+
+        this.game.collisionManager.registerHandler(objectTypes.player, objectTypes.tombExit, () => {
+            this.game.sceneManager.requestSceneSwitch(new MainScene(this.game, this.returnPoint));
+        });
+
+        //Включаем освещение
+        this.game.lightManager.enableDungeonLighting();
+
+        this.game.audioManager.play(this.game.config.audio.dungeonAmbient.key)
+    }
+
+    update(ticker) {
+        this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
+
+        this.game.session.calendar.addMs(ticker.deltaMS);
+
+        updatePlayer(this.game.session.player, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+
+        this.game.collisionManager.handleCollisions();
+
+        updatePlayerView(this.game.session.player, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
+        updateAllFireballsView(this.game.poolManager, this.game.lightManager, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
+        updateAllExplosionsView(this.game.poolManager, ticker);
+
+        this.game.lightManager.updateDungeonLighting(this.game.view.renderer);
+
+        this.game.view.renderer.render(this.game.view.sceneGraph.stage);
+
+        updateHUD(this.game.uiManager, this.game.session.player);
+
+        checkGameOver(this.game.session.player, this.game);
+    }
+
+    stop() {
+        removeChunksWithAllObjs(this.gridStore.chunks, this.game, this.game.poolManager);
+        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => this.game.releaseObj(explosion));
+
+        this.game.lightManager.disableDungeonLighting();
+        this.game.collisionManager.unregisterAllBodies();
+        this.game.collisionManager.unregisterAllHandlers();
+        this.game.audioManager.stopAll();
+
+        this.game.session.player.stepSound = null;
+    }
+
+
+    #initGrid(sizeUnitsConverterConfig) {
+        this.sizeUnitsConverter = new SizeUnitsConverter(sizeUnitsConverterConfig);
+        const border = new Border(this.sizeUnitsConverter);
+        this.gridStore = new GridStore(border);
+    }
+
+    #calcMapMetrics(baseLayer) {
+        const tileWidthInPixels = this.sizeUnitsConverter.tileWidthInPixels();
+        const tileHeightInPixels = this.sizeUnitsConverter.tileHeightInPixels();
+        return {
+            mapWidthInPixel: baseLayer.mapWidthInTile * tileWidthInPixels,
+            mapHeightInPixel: baseLayer.mapHeightInTile * tileHeightInPixels,
+            scaleX: tileWidthInPixels / baseLayer.tileWidthInPixel,
+            scaleY: tileHeightInPixels / baseLayer.tileHeightInPixel
+        };
+    }
+
+    #createTombExit(globalPixelX, globalPixelY, width, height, poolManager, collisionManager) {
+        const tombExit = poolManager.acquire(objectTypes.tombExit, () => {
+            const exitObj = { type: objectTypes.tombExit };
+            exitObj.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, width, height, 0, 0, exitObj);
+            return exitObj;
+        });
+        tombExit.x = globalPixelX;
+        tombExit.y = globalPixelY;
+        tombExit.width = width;
+        tombExit.height = height;
+        collisionManager.setPosition(tombExit.body, globalPixelX, globalPixelY);
+        collisionManager.registerBody(tombExit.body, objectTypes.tombExit);
+        return tombExit;
+    }
+}
+
+
+const game = new Game();
+game.init()
+    .then(() => game.uiManager.showMainMenu(
+        game.getNewSeed(),
+        seed => {
+            game.uiManager.hideMainMenu();
+            game.uiManager.showHud();
+            game.startNewSession(seed);
+        }))
+    .catch(error => console.error('Failed to start game:', error));

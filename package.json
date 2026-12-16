@@ -15,8 +15,9 @@
   "private": true,
   "dependencies": {
     "electron-squirrel-startup": "^1.0.1",
+    "howler": "^2.2.4",
     "matter-js": "^0.20.0",
-    "pixi.js": "^8.21.0"
+    "pixi.js": "^8.23.0"
   },
   "devDependencies": {
     "@electron-forge/cli": "^7.8.1",

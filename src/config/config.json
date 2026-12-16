@@ -1,77 +1,309 @@
 {
+  "img": {
+    "seaTile": {
+      "key": "sea",
+      "filePath": "img/sea_tile.jpg"
+    },
+    "sandTile": {
+      "key": "sand",
+      "filePath": "img/sand_tile.jpg"
+    },
+    "grassTile": {
+      "key": "grass",
+      "filePath": "img/grass_tile.jpg"
+    },
+    "rockFloor": {
+      "key": "rockFloor",
+      "filePath": "img/rock_tile.png"
+    },
+    "tombWallsFloors": {
+      "key": "tomb_walls_floors",
+      "filePath": "img/tomb_walls_floor.png"
+    },
+    "trees": {
+      "key": "trees",
+      "filePath": "img/trees.json"
+    },
+    "tombEntrance": {
+      "key": "tomb",
+      "filePath": "img/tomb-entrance.png"
+    },
+    "player": {
+      "key": "player",
+      "filePath": "img/character.json"
+    },
+    "fireball": {
+      "key": "fireball",
+      "filePath": "img/fireball.json"
+    },
+    "explosion": {
+      "key": "explosion",
+      "filePath": "img/explosion.json"
+    },
+    "slime": {
+      "key": "slime",
+      "filePath": "img/slime.json"
+    },
+    "pointLightTexture": {
+      "key": "pointLightTexture",
+      "filePath": "img/point_light_texture.png"
+    }
+  },
+  "shaders": {
+    "ambientLighting": {
+      "key": "ambientLighting",
+      "filePath": "shaders/ambient-and-point-lighting.glsl"
+    },
+    "dungeonLighting": {
+      "key": "dungeonLighting",
+      "filePath": "shaders/dungeon-and-point-lighting.glsl"
+    }
+  },
+  "audio": {
+    "stepOnGrass": {
+      "key": "stepOnGrass",
+      "filePath": "sounds/step-on-grass.mp3",
+      "volume": 0.5,
+      "loop": true,
+      "pitchJitter": 0.1,
+      "concurrency": {
+        "maxInstances": 1,
+        "onLimit": "reject",
+        "cooldownInMs": 0
+      }
+    },
+    "stepOnSand": {
+      "key": "stepOnSand",
+      "filePath": "sounds/step-on-sand.mp3",
+      "volume": 0.8,
+      "loop": true,
+      "pitchJitter": 0.1,
+      "concurrency": {
+        "maxInstances": 1,
+        "onLimit": "reject",
+        "cooldownInMs": 0
+      }
+    },
+    "stepOnStone": {
+      "key": "stepOnStone",
+      "filePath": "sounds/step-on-stone.mp3",
+      "volume": 0.5,
+      "loop": true,
+      "pitchJitter": 0.1,
+      "concurrency": {
+        "maxInstances": 1,
+        "onLimit": "reject",
+        "cooldownInMs": 0
+      }
+    },
+    "fireballShoot": {
+      "key": "fireballShoot",
+      "filePath": "sounds/fireball-shoot.mp3",
+      "volume": 1,
+      "loop": false,
+      "pitchJitter": 0.08,
+      "concurrency": {
+        "maxInstances": 5,
+        "onLimit": "replaceOldest",
+        "cooldownInMs": 20
+      }
+    },
+    "fireballExplosion": {
+      "key": "fireballExplosion",
+      "filePath": "sounds/fireball-explosion.mp3",
+      "volume": 1,
+      "loop": false,
+      "pitchJitter": 0.1,
+      "concurrency": {
+        "maxInstances": 5,
+        "onLimit": "replaceQuietest",
+        "cooldownInMs": 20
+      },
+      "3d": {
+        "maxDistanceInPixel": 700
+      }
+    },
+    "dungeonAmbient": {
+      "key": "dungeonAmbient",
+      "filePath": "sounds/dungeon-ambient.mp3",
+      "volume": 1,
+      "loop": true,
+      "pitchJitter": 0,
+      "concurrency": {
+        "maxInstances": 1,
+        "onLimit": "reject",
+        "cooldownInMs": 0
+      }
+    },
+    "surf": {
+      "key": "surf",
+      "filePath": "sounds/surf.mp3",
+      "volume": 1,
+      "loop": true,
+      "pitchJitter": 0.08,
+      "concurrency": {
+        "maxInstances": 1,
+        "onLimit": "reject",
+        "cooldownInMs": 0
+      },
+      "3d": {
+        "maxDistanceInPixel": 1000
+      }
+    },
+    "slimeJump": {
+      "key": "slimeJump",
+      "filePath": "sounds/slime-jump.mp3",
+      "volume": 0.5,
+      "loop": false,
+      "pitchJitter": 0.1,
+      "concurrency": {
+        "maxInstances": 3,
+        "onLimit": "replaceQuietest",
+        "cooldownInMs": 60
+      },
+      "3d": {
+        "maxDistanceInPixel": 800
+      }
+    }
+  },
+  "tiledMaps": {
+    "tomb": {
+      "key": "tombMap",
+      "filePath": "tiled/tomb.json"
+    }
+  },
+
   "time": {
-    "morningPhaseTransitionFraction": 0.2,
+    "morningPhaseTransitionFraction": 0.4,
     "afternoonPhaseTransitionFraction": 0.2,
-    "eveningPhaseTransitionFraction": 0.2,
+    "eveningPhaseTransitionFraction": 0.4,
     "nightPhaseTransitionFraction": 0.2,
-    "morningInSec": 5,
-    "afternoonInSec": 5,
-    "eveningInSec": 5,
-    "nightInSec": 5,
+    "hourInSec": 10,
+    "morningInHour": 4,
+    "afternoonInHour": 8,
+    "eveningInHour": 4,
+    "nightInHour": 8,
     "startPhase": "afternoon",
     "startPhaseProgress": 0
   },
-  "sizeUnitsConverter": {
-    "tileWidth": 60,
-    "tileHeight": 60,
-    "chunkSizeInTile": 10,
-    "worldWidthInChunk": 5,
-    "worldHeightInChunk": 5
+  "mainScene": {
+    "sizeUnitsConverter": {
+      "tileWidth": 64,
+      "tileHeight": 64,
+      "chunkSizeInTile": 10,
+      "worldWidthInChunk": 5,
+      "worldHeightInChunk": 5
+    },
+    "grid": {
+      "loadDistanceInChunk": 1.3
+    }
   },
-  "grid": {
-    "chunkLeft": 0,
-    "chunkTop": 0,
-    "loadDistanceInChunk": 1.3
+  "tombScene": {
+    "sizeUnitsConverter": {
+      "tileWidth": 64,
+      "tileHeight": 64,
+      "chunkSizeInTile": 16,
+      "worldWidthInChunk": 2,
+      "worldHeightInChunk": 2
+    }
   },
   "mapGenerator": {
     "seed": null,
+    "spawnPoint": {
+      "startTileX": 0,
+      "startTileY": 0,
+      "maxRadiusInTile": 100,
+      "step": 1
+    },
     "octaves": 16,
     "persistence": 0.5,
     "frequency": 0.01,
     "frequencyMod": 2,
     "distanceBetweenTreesInTile": 2,
-    "treeRandomOffsetInPixel": 30
-  },
-  "camera": {
-    "deadZoneLeftIndent": 0.4,
-    "deadZoneRightIndent": 0.4,
-    "deadZoneTopIndent": 0.4,
-    "deadZoneBottomIndent": 0.4
+    "treeJitter": 0.7,
+    "terrainHeights": {
+      "seaMax": 0.45,
+      "sandMax": 0.48,
+      "grassMax": 0.82
+    },
+    "trees": {
+      "minHeight": 0.6,
+      "maxHeight": 0.75,
+      "littleOakMaxNoise": 0.6,
+      "bigOakMaxNoise": 0.8,
+      "heightOakMaxNoise": 0.95,
+      "deadLittleOakMaxNoise": 0.97,
+      "deadBigOakMaxNoise": 0.99
+    },
+    "dungeons": {
+      "cellSizeInChunk": 5,
+      "attemptNumber": 1,
+      "minHeight": 0.76,
+      "maxHeight": 0.82,
+      "bodyWidthNormalized": 1,
+      "bodyHeightNormalized": 0.2
+    }
   },
   "player": {
-    "pixelX": 0,
-    "pixelY": 0,
     "speed": 170,
     "startAnimation": "idle",
     "fireRateInMillis": 500,
     "bodyWidth": 40,
-    "bodyHeight": 70
+    "bodyHeight": 70,
+    "energy": {
+      "maxEnergy": 10,
+      "runningEnergyLossPerSec": 0.5,
+      "recoverEnergyRatePerSec": 2,
+      "recoverEnergyPauseInSec": 0.25,
+      "recoverEnergyPenaltyInSec": 1,
+      "attackEnergyLossAmount": 2
+    }
   },
   "fireball": {
     "zIndexOffset": 40,
     "spriteScale": 0.8,
-    "lifeTimeInMillis": 1500,
-    "speed": 300,
-    "damage": 10,
-    "bodyRadius": 10
+    "lifeTimeInMillis": 1000,
+    "speed": 350,
+    "damage": 1,
+    "bodyRadius": 10,
+    "lightPoint": {
+      "radius": 200,
+      "color": "#E41F24"
+    }
   },
   "explosion": {
-    "spriteScale": 1.2
+    "spriteScale": 1.2,
+    "lightPoint": {
+      "radius": 200,
+      "color": "#E41F24"
+    }
   },
   "slime": {
     "spriteScale": 1.5,
     "maxSlimesInArea": 5,
     "minGrassTilePercentForSpawn": 0.75,
     "spawnerProbabilityInChunk": 0.05,
-    "spawnRateInSec": 1,
+    "spawnRateInSec": 5,
+    "attackRateInSec": 1,
+    "damage": 1,
     "spawnDayPhaseStart": "morning",
     "spawnDayPhaseEnd": "afternoon",
     "speed": 100,
+    "maxHealth": 2,
     "idleDurationInSec": 2,
     "roamingDurationInSec": 6,
     "roamingRadiusInPixels": 300,
     "bodyWidth": 36,
     "bodyHeight": 30
+  },
+  "camera": {
+    "deadZoneLeftIndent": 0.4,
+    "deadZoneRightIndent": 0.4,
+    "deadZoneTopIndent": 0.4,
+    "deadZoneBottomIndent": 0.4,
+    "minScale": 1,
+    "maxScale": 1.5,
+    "defaultScale": 1
   },
   "minimap": {
     "minScale": 0.3,

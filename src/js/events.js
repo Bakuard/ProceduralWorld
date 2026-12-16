@@ -5,11 +5,11 @@ export const InputEvents = Object.freeze({
     KeyD: 'KeyD',
     KeyE: 'KeyE',
     KeyM: 'KeyM',
-    MouseClick: 'MouseClick',
-    MouseWheel: 'MouseWheel',
-    MouseDown: 'MouseDown',
-    MouseUp: 'MouseUp',
-    MouseMove: 'MouseMove'
+    PointerTap: 'PointerTap',
+    PointerDown: 'PointerDown',
+    PointerUp: 'PointerUp',
+    PointerMove: 'PointerMove',
+    Resize: 'Resize'
 });
 
 export class EventManager {
@@ -18,15 +18,22 @@ export class EventManager {
     }
 
     registerInbox(eventBoxName, ...eventNames) {
-        for (const eventName of eventNames) {
+        for(const eventName of eventNames) {
             const inputBoxes = (this.eventToInputBoxes[eventName] ??= {});
             inputBoxes[eventBoxName] = null;
         }
     }
 
+    unregisterInbox(eventBoxName) {
+        for(const [eventName, inputBoxes] of Object.entries(this.eventToInputBoxes)) {
+            delete inputBoxes[eventBoxName];
+            if (Object.keys(inputBoxes).length === 0) delete this.eventToInputBoxes[eventName];
+        }
+    }
+
     pushEvent(eventName, event) {
-        const inputBoxes = (this.eventToInputBoxes[eventName] ??= {});
-        Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = event);
+        const inputBoxes = this.eventToInputBoxes[eventName];
+        if (inputBoxes) Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = event);
     }
 
     hasEvent(eventBoxName, eventName) {
@@ -34,21 +41,7 @@ export class EventManager {
         return inputBoxes && inputBoxes[eventBoxName] != null;
     }
 
-    hasThenClear(eventBoxName, eventName) {
-        const inputBoxes = this.eventToInputBoxes[eventName];
-        if (!inputBoxes) return false;
-
-        const result = inputBoxes[eventBoxName] != null;
-        inputBoxes[eventBoxName] = null;
-        return result;
-    }
-
-    getEvent(eventBoxName, eventName) {
-        const inputBoxes = this.eventToInputBoxes[eventName];
-        return inputBoxes && inputBoxes[eventBoxName];
-    }
-
-    getThenClear(eventBoxName, eventName) {
+    pullEvent(eventBoxName, eventName) {
         const inputBoxes = this.eventToInputBoxes[eventName];
         if (!inputBoxes) return null;
 
@@ -65,6 +58,12 @@ export class EventManager {
     clearEventForAll(eventName) {
         const inputBoxes = this.eventToInputBoxes[eventName];
         if (inputBoxes) Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = null);
+    }
+
+    clearAllEvents() {
+        for (const inputBoxes of Object.values(this.eventToInputBoxes)) {
+            Object.keys(inputBoxes).forEach(eventBoxName => inputBoxes[eventBoxName] = null);
+        }
     }
 
     clearAll() {
