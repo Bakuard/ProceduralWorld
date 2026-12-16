@@ -25,6 +25,33 @@ canvas {
     display: none !important;
 }
 
+.ui-btn {
+    padding: 10px 24px;
+    font-size: 18px;
+    cursor: pointer;
+    width: 250px;
+    box-sizing: content-box;
+}
+
+/* UI. Main Menu */
+.main-menu {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    justify-content: center;
+    align-items: center;
+    background: #1e1e24;
+}
+
+.world-seed-input {
+    padding: 10px 24px;
+    font-size: 18px;
+    width: 250px;
+    text-align: center;
+}
+
 /* UI. Modal */
 .game-modal-overlay {
     position: absolute;
@@ -54,11 +81,6 @@ canvas {
     font-size: 28px;
 }
 
-.game-modal-btn {
-    padding: 10px 24px;
-    font-size: 18px;
-    cursor: pointer;
-}
 
 
 /* HUD */
