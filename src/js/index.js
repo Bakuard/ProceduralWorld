@@ -1299,7 +1299,7 @@ class MainScene {
         updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
-        this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
+        //this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
 
         //Отрисовываем игровой мир
         this.game.view.renderer.render(this.game.view.sceneGraph.stage);
