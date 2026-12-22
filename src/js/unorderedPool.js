@@ -129,6 +129,10 @@ export class DenseArray {
         targetArray.push(...this.#innerArray);
     }
 
+    copyAsArray() {
+        return this.#innerArray.slice();
+    }
+
 
     #getItemIndex(item) {
         return item[this.#indexInArray];

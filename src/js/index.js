@@ -1161,15 +1161,13 @@ class DebugGraphics {
             const width = collisionManager.getWidth(body);
             const height = collisionManager.getHeight(body);
 
-            if(body.circleRadius > 0) {
-                const centerX = body.bounds.min.x + width / 2;
-                const centerY = body.bounds.min.y + height / 2;
-                const x = border.localPixelXFromGlobalPixelX(centerX);
-                const y = border.localPixelYFromGlobalPixelY(centerY);
-                this.physicsGraphics.circle(x, y, body.circleRadius).stroke();
+            if(collisionManager.isCircle(body)) {
+                const x = border.localPixelXFromGlobalPixelX(collisionManager.getCenterX(body));
+                const y = border.localPixelYFromGlobalPixelY(collisionManager.getCenterY(body));
+                this.physicsGraphics.circle(x, y, collisionManager.getWidth(body) / 2).stroke();
             } else {
-                const x = border.localPixelXFromGlobalPixelX(body.bounds.min.x);
-                const y = border.localPixelYFromGlobalPixelY(body.bounds.min.y);
+                const x = border.localPixelXFromGlobalPixelX(collisionManager.getLeft(body));
+                const y = border.localPixelYFromGlobalPixelY(collisionManager.getTop(body));
                 this.physicsGraphics.rect(x, y, width, height).stroke();
             }
         });
@@ -1301,7 +1299,7 @@ class MainScene {
         updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
-        //this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
+        this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
 
         //Отрисовываем игровой мир
         this.game.view.renderer.render(this.game.view.sceneGraph.stage);
