@@ -50,6 +50,11 @@ export class EventManager {
         return result;
     }
 
+    readEvent(eventBoxName, eventName) {
+        const inputBoxes = this.eventToInputBoxes[eventName];
+        return inputBoxes?.[eventBoxName] ?? null;
+    }
+
     clearEvent(eventBoxName, eventName) {
         const inputBoxes = this.eventToInputBoxes[eventName];
         if (inputBoxes) inputBoxes[eventBoxName] = null;
