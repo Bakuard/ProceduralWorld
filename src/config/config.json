@@ -47,6 +47,24 @@
     "pointLightTexture": {
       "key": "pointLightTexture",
       "filePath": "img/point_light_texture.png"
+    },
+    "fireballWand": {
+      "key": "fireballWand",
+      "filePath": "img/fireball-wand.png"
+    }
+  },
+  "icons": {
+    "fireballWand": {
+      "key": "fireballWand",
+      "filePath": "icons/fireball-wand.svg"
+    },
+    "hotbarArmorHint": {
+      "key": "hotbar-armor-hint",
+      "filePath": "icons/hotbar-armor-hint.svg"
+    },
+    "hotbarBootsHint": {
+      "key": "hotbar-boots-hint",
+      "filePath": "icons/hotbar-boots-hint.svg"
     }
   },
   "shaders": {
@@ -257,6 +275,14 @@
       "recoverEnergyPauseInSec": 0.25,
       "recoverEnergyPenaltyInSec": 1,
       "attackEnergyLossAmount": 2
+    }
+  },
+  "items": {
+    "fireballWand": {
+      "iconKey": "fireballWand",
+      "imgKey": "fireballWand",
+      "maxStackSize": 1,
+      "activated": true
     }
   },
   "fireball": {

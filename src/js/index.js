@@ -52,6 +52,93 @@ function handleFireballAndSlimeCollision(fireball, slime, game, poolManager, gri
 }
 
 
+class Inventory {
+    #items;
+    #maxSize;
+
+    constructor(maxSize) {
+        if(maxSize <= 0 || !Number.isInteger(maxSize)) throw new Error(`maxSize must be integer and > 0. maxSize=${maxSize}`);
+
+        this.#items = new Array(maxSize).fill(null);
+        this.#maxSize = maxSize;
+    }
+
+    increaseItem(itemName, config, count = 1) {
+        const itemConfig = config.items[itemName];
+        if(!itemConfig) throw new Error(`Unknown item name '${itemName}'`);
+        if(count < 0) throw new Error(`count can't be less than 0. count = ${count}`);
+
+        for(let i = 0; i < this.#maxSize && count > 0; i++) {
+            const item = this.#items[i];
+            if(!item || item.name !== itemName || item.amount >= item.maxStackSize) continue;
+
+            const freePlace = item.maxStackSize - item.amount;
+            const addedItemsToStack = Math.min(count, freePlace);
+            item.amount += addedItemsToStack;
+            count -= addedItemsToStack;
+        }
+
+        for(let i = 0; i < this.#maxSize && count > 0; i++) {
+            if(this.#items[i]) continue;
+            const addedItemsToStack = Math.min(count, itemConfig.maxStackSize);
+            this.#items[i] = { name: itemName, amount: addedItemsToStack, maxStackSize: itemConfig.maxStackSize, activated: itemConfig.activated };
+            count -= addedItemsToStack;
+        }
+
+        return count;
+    }
+
+    decreaseItem(itemName, count = 1) {
+        if(count < 0) throw new Error(`count can't be less than 0. count = ${count}`);
+
+        for(let i = this.#items.length - 1; i >= 0 && count > 0; i--) {
+            const item = this.#items[i];
+            if(!item || item.name !== itemName) continue;
+
+            const oldAmount = item.amount;
+            if(item.amount > count) item.amount -= count;
+            else this.#items[i] = null;
+            count = Math.max(0, count - oldAmount);
+        }
+        return count;
+    }
+
+    switchItems(firstIndex, secondIndex) {
+        const temp = this.#getItem(firstIndex);
+        this.#items[firstIndex] = this.#getItem(secondIndex);
+        this.#items[secondIndex] = temp;
+    }
+
+    throwStack(index) {
+        const item = this.#getItem(index);
+        this.#items[index] = null;
+        return item ? { name: item.name, amount: item.amount } : null;
+    }
+
+    getItemAmount(index) {
+        return this.#getItem(index)?.amount ?? 0;
+    }
+
+    getItemName(index) {
+        return this.#getItem(index)?.name ?? null;
+    }
+
+    getInventoryFullness() {
+        let currentFullness = 0;
+        for(let item of this.#items) {
+            if(item) currentFullness += item.amount / item.maxStackSize;
+        }
+        return currentFullness / this.#maxSize;
+    }
+
+
+    #getItem(index) {
+        if(!Number.isInteger(index) || index < 0 || index >= this.#maxSize) throw new Error(`index must be integer >= 0 and < inventory.maxSize. index=${index}`);
+        return this.#items[index];
+    }
+}
+
+
 function createPlayerSprite(config) {
     const playerSprite = new AnimatedSprite(Assets.get(config.img.player.key).animations[config.player.startAnimation], false);
     playerSprite.anchor.set(0.5, 1);
@@ -77,9 +164,15 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
         fireTimer: TimestampIntervalTimer.ofMillis(config.player.fireRateInMillis),
         velocity: new Vector(),
         sprite: createPlayerSprite(config),
-        energy: createEnergyBar(config)
+        energy: createEnergyBar(config),
+        hotbar: {
+            armor: null,
+            boots: null,
+            hands: new Inventory(2)
+        }
     };
     player.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, config.player.bodyWidth, config.player.bodyHeight, 0.5, 1, player);
+    player.hotbar.hands.increaseItem(config.items.fireballWand, config);
 
     eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap);
     sceneGraph.addObjSprite(player.sprite);

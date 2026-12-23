@@ -188,9 +188,9 @@ canvas {
 }
 
 .hotbar-slot-armor {
-    background-image: url('../icons/hotbar-armor.svg');
+    background-image: url('../icons/hotbar-armor-hint.svg');
 }
 
 .hotbar-slot-boots {
-    background-image: url('../icons/hotbar-boots.svg');
+    background-image: url('../icons/hotbar-boots-hint.svg');
 }

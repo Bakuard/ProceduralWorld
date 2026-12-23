@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <path id="wand-shape" d="M 16.26,458.26 L 301.26,173.26 C 332,142 350,115 341,88 Q 368,108 374,138 Q 404,144 424,171 C 397,162 370,180 338.74,210.74 L 53.74,495.74 A 26.5,26.5 0 0,1 16.26,458.26 Z" />
+    <clipPath id="wand-clip">
+      <use href="#wand-shape" />
+    </clipPath>
+    <clipPath id="orb-clip">
+      <circle cx="436" cy="76" r="67.5" />
+    </clipPath>
+  </defs>
+
+  
+  <g clip-path="url(#wand-clip)">
+    <use href="#wand-shape" fill="#7B5648" />
+    <path d="M 16,502 L 333,185 Q 354,162 374,138 L 460,175 L 80,520 Z" fill="#583D34" />
+  </g>
+
+  
+  <g fill="none" stroke="#000000" stroke-width="17" stroke-linecap="round">
+    <line x1="49.3" y1="425.3" x2="63.8" y2="439.8" />
+    <line x1="103.3" y1="371.3" x2="140.7" y2="408.7" />
+    <line x1="216.7" y1="332.7" x2="202.2" y2="318.2" />
+    <line x1="272.7" y1="276.7" x2="258.2" y2="262.2" />
+    <line x1="285.3" y1="189.3" x2="299.8" y2="203.8" />
+  </g>
+
+  
+  <use href="#wand-shape" fill="none" stroke="#000000" stroke-width="17" stroke-linejoin="round" stroke-linecap="round" />
+
+  
+  <g clip-path="url(#orb-clip)">
+    <circle cx="436" cy="76" r="67.5" fill="#954F0A" />
+    <circle cx="422" cy="62" r="59" fill="#D86A00" />
+  </g>
+
+  
+  <circle cx="436" cy="76" r="67.5" fill="none" stroke="#000000" stroke-width="17" />
+  <path d="M 408.4,97.5 A 35,35 0 0,1 417.5,46.3" fill="none" stroke="#000000" stroke-width="17" stroke-linecap="round" />
+  <circle cx="453" cy="43" r="8.5" fill="#000000" />
+
+  
+  <g fill="none" stroke="#000000" stroke-width="17" stroke-linecap="round">
+    
+    <line x1="273" y1="8.5" x2="273" y2="25.5" />
+    <line x1="273" y1="60.5" x2="273" y2="77.5" />
+    <line x1="238.5" y1="43" x2="255.5" y2="43" />
+    <line x1="290.5" y1="43" x2="307.5" y2="43" />
+
+    
+    <line x1="196" y1="127.5" x2="196" y2="144.5" />
+    <line x1="196" y1="179.5" x2="196" y2="196.5" />
+    <line x1="161.5" y1="162" x2="178.5" y2="162" />
+    <line x1="213.5" y1="162" x2="230.5" y2="162" />
+
+    
+    <line x1="469" y1="221.5" x2="469" y2="238.5" />
+    <line x1="469" y1="273.5" x2="469" y2="290.5" />
+    <line x1="434.5" y1="256" x2="451.5" y2="256" />
+    <line x1="486.5" y1="256" x2="503.5" y2="256" />
+  </g>
+
+  
+  <g fill="#000000">
+    <circle cx="187" cy="34" r="8.5" />
+    <circle cx="281" cy="119" r="8.5" />
+    <circle cx="486" cy="171" r="8.5" />
+    <circle cx="409" cy="222" r="8.5" />
+  </g>
+</svg>

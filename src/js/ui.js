@@ -1,11 +1,17 @@
 export class UIManager {
     constructor() {
         this.gameHud = document.querySelector('#game-hud');
+
         this.availableEnergy = this.gameHud.querySelector('.energy-bar-available-energy');
         this.receivedDamage = this.gameHud.querySelector('.energy-bar-damaged');
         this.tiredness = this.gameHud.querySelector('.energy-bar-tiredness');
         this.lastEnergyPercent = -1;
         this.lastDamagePercent = -1;
+
+        this.hotbarLeftHand = this.gameHud.querySelector('#hotbar-left-hand');
+        this.hotbarRightHand = this.gameHud.querySelector('#hotbar-right-hand');
+        this.hotbarArmor = this.gameHud.querySelector('#hotbar-armor');
+        this.hotbarBoots = this.gameHud.querySelector('#hotbar-boots');
 
         this.gameOverModal = document.querySelector('#game-over');
         this.gamePauseModal = document.querySelector('#game-pause');
