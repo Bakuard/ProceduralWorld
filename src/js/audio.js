@@ -12,10 +12,12 @@ export class AudioManager {
         this.masterLimiter = null;
     }
 
-    async loadAllAudioFor(audioConfig) {
-        audioConfig = structuredClone(audioConfig);
-        Object.values(audioConfig).forEach(config => this.#validateConfig(config));
-        await Promise.all(Object.values(audioConfig).map(config => this.#loadAudio(config)));
+    async loadAllAudioFor(audioConfig, bundles) {
+        const filteredAudioConfig = Object.values(audioConfig)
+            .filter(conf => conf.bundles.some(bundle => bundles.includes(bundle)))
+            .map(conf => structuredClone(conf));
+        filteredAudioConfig.forEach(config => this.#validateConfig(config));
+        await Promise.all(filteredAudioConfig.map(config => this.#loadAudio(config)));
         this.#connectMasterLimiter();
     }
 
@@ -128,6 +130,8 @@ export class AudioManager {
 
 
     async #loadAudio(config) {
+        if(this.loadedAudio[config.key]) return;
+
         const audio = await new Promise((resolve, reject) => {
             const howlConfig = {
                 src: [config.filePath],

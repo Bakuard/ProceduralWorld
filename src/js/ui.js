@@ -19,6 +19,12 @@ export class UIManager {
         this.mainMenu = document.querySelector('#main-menu');
     }
 
+    async loadIcons(iconsConfig, bundles) {
+        const filteredIconsConfig = Object.values(iconsConfig).filter(conf => conf.bundles.some(bundle => bundles.includes(bundle)));
+        await Promise.all(filteredIconsConfig.map(conf => this.#loadIcon(conf)));
+    }
+
+
     /* HUD */
 
     setEnergy(currentEnergy, maxEnergy, receivedDamage) {
@@ -136,5 +142,15 @@ export class UIManager {
     #hideUiScreen(container) {
         container.classList.add('hidden');
         container.abortController?.abort();
+    }
+
+
+    #loadIcon(iconConfig) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error(`Failed to load icon "${iconConfig.key}" (${iconConfig.filePath})`));
+            img.src = iconConfig.filePath;
+        });
     }
 }

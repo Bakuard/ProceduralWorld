@@ -157,7 +157,7 @@ canvas {
     position: absolute;
     width: 36px;
     height: 36px;
-    background: url('../img/broken_heart_hud.svg') no-repeat center center;
+    background: url('../icons/broken_heart_hud.svg') no-repeat center center;
     background-size: 36px 36px;
     left: calc(50% - 18px);
     bottom: 100%;
@@ -185,6 +185,11 @@ canvas {
     box-sizing: border-box;
     border: 4px solid white;
     border-radius: 6px;
+}
+
+img.hotbar-slot {
+    width: 100%;
+    height: 100%;
 }
 
 .hotbar-slot-armor {

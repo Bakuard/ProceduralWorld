@@ -45,7 +45,7 @@ function handleFireballAndSlimeCollision(fireball, slime, game, poolManager, gri
             chunk.forEachObjWithType(objectTypes.slime, slimeInChunk => {
                 slimeInChunk.aim = fireball.owner;
                 if(slimeInChunk.state === slimeStates.idle || slimeInChunk.state === slimeStates.roam) slimeInChunk.state = slimeStates.chase;
-                setAnimation(slimeInChunk, config.img.slime.key, 'slime_run');
+                setAnimation(slimeInChunk, config.assets.img.slime.key, 'slime_run');
             });
         });
     }
@@ -140,7 +140,7 @@ class Inventory {
 
 
 function createPlayerSprite(config) {
-    const playerSprite = new AnimatedSprite(Assets.get(config.img.player.key).animations[config.player.startAnimation], false);
+    const playerSprite = new AnimatedSprite(Assets.get(config.assets.img.player.key).animations[config.player.startAnimation], false);
     playerSprite.anchor.set(0.5, 1);
     return playerSprite;
 }
@@ -172,11 +172,11 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
         }
     };
     player.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, config.player.bodyWidth, config.player.bodyHeight, 0.5, 1, player);
-    player.hotbar.hands.increaseItem(config.items.fireballWand, config);
+    player.hotbar.hands.increaseItem(config.items.fireballWand.key, config);
 
     eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap);
     sceneGraph.addObjSprite(player.sprite);
-    setAnimation(player, config.img.player.key, 'idle');
+    setAnimation(player, config.assets.img.player.key, 'idle');
     return player;
 }
 
@@ -186,7 +186,7 @@ function placePlayerInScene(player, pixelX, pixelY, collisionManager, config) {
     player.velocity.set(0, 0);
     collisionManager.setPosition(player.body, pixelX, pixelY);
     collisionManager.registerBody(player.body, objectTypes.player);
-    setAnimation(player, config.img.player.key, 'idle');
+    setAnimation(player, config.assets.img.player.key, 'idle');
     player.stepSound = null;
 }
 
@@ -199,8 +199,8 @@ function destroyPlayer(player, game) {
 function updatePlayerView(player, border, sceneGraph, config, ticker) {
     sceneGraph.setObjSpritePosition(player.sprite, player.x, player.y, border);
 
-    if(player.velocity.isZero()) setAnimation(player, config.img.player.key, 'idle');
-    else if(!player.velocity.isZero()) setAnimation(player, config.img.player.key, 'run');
+    if(player.velocity.isZero()) setAnimation(player, config.assets.img.player.key, 'idle');
+    else if(!player.velocity.isZero()) setAnimation(player, config.assets.img.player.key, 'run');
 
     if(player.velocity.x !== 0) player.sprite.scale.set(player.velocity.x >= 0 ? 1 : -1, 1);
 
@@ -265,7 +265,7 @@ function playerAttack(player, eventManager, calendar, camera, poolManager, scene
         const aimX = camera.toGlobalPixelX(pointerTap.global.x);
         const aimY = camera.toGlobalPixelY(pointerTap.global.y);
         createFireball(player.x, player.y - player.sprite.height / 2, aimX, aimY, config.fireball.lifeTimeInMillis, config.fireball.speed, config.fireball.damage, player, poolManager, sceneGraph, lightManager, collisionManager, config);
-        audioManager.play(config.audio.fireballShoot.key);
+        audioManager.play(config.assets.audio.fireballShoot.key);
     }
 }
 
@@ -301,9 +301,9 @@ function updatePlayerMoveSounds(player, gridStore, audioManager, config) {
     const groundTile = gridStore.getTileByPixel(player.x, player.y, tileLayers.ground);
 
     let audioKey = null;
-    if(groundTile?.type === objectTypes.grassTile) audioKey = config.audio.stepOnGrass.key;
-    else if(groundTile?.type === objectTypes.sandTile) audioKey = config.audio.stepOnSand.key;
-    else if(groundTile?.type === objectTypes.rockFloorTile || groundTile?.type === objectTypes.tombFloorTile) audioKey = config.audio.stepOnStone.key;
+    if(groundTile?.type === objectTypes.grassTile) audioKey = config.assets.audio.stepOnGrass.key;
+    else if(groundTile?.type === objectTypes.sandTile) audioKey = config.assets.audio.stepOnSand.key;
+    else if(groundTile?.type === objectTypes.rockFloorTile || groundTile?.type === objectTypes.tombFloorTile) audioKey = config.assets.audio.stepOnStone.key;
 
     if(player.stepSound?.key == audioKey) return;
 
@@ -327,7 +327,7 @@ function checkGameOver(player, game) {
 
 
 function createExplosionSprite(config) {
-    const explosionSprite = new AnimatedSprite(Assets.get(config.img.explosion.key).animations['explode'], false);
+    const explosionSprite = new AnimatedSprite(Assets.get(config.assets.img.explosion.key).animations['explode'], false);
     explosionSprite.anchor.set(0.5, 1);
     explosionSprite.scale.set(config.explosion.spriteScale);
     return explosionSprite;
@@ -345,11 +345,11 @@ function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, 
     explosion.y = globalPixelY;
     sceneGraph.setObjSpritePosition(explosion.sprite, globalPixelX, globalPixelY, border);
     lightManager.setLightPointPosition(explosion.lightPoint, globalPixelX, globalPixelY, border);
-    setAnimation(explosion, config.img.explosion.key, 'explode', () => game.releaseObj(explosion));
+    setAnimation(explosion, config.assets.img.explosion.key, 'explode', () => game.releaseObj(explosion));
 
     sceneGraph.addObjSprite(explosion.sprite);
     lightManager.registerLightPointSprite(explosion.lightPoint);
-    audioManager.playAs3D(config.audio.fireballExplosion.key, globalPixelX, globalPixelY);
+    audioManager.playAs3D(config.assets.audio.fireballExplosion.key, globalPixelX, globalPixelY);
 }
 
 function updateAllExplosionsView(poolManager, ticker) {
@@ -358,7 +358,7 @@ function updateAllExplosionsView(poolManager, ticker) {
 
 
 function createFireballSprite(config) {
-    const fireballSprite = new AnimatedSprite(Assets.get(config.img.fireball.key).animations['fly'], false);
+    const fireballSprite = new AnimatedSprite(Assets.get(config.assets.img.fireball.key).animations['fly'], false);
     fireballSprite.anchor.set(1, 0.5);
     fireballSprite.scale.set(config.fireball.spriteScale);
     return fireballSprite;
@@ -383,7 +383,7 @@ function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPi
     fireball.owner = owner;
     fireball.velocity.set(globalAimPixelX - globalPixelX, globalAimPixelY - globalPixelY);
     collisionManager.setPosition(fireball.body, globalPixelX, globalPixelY);
-    setAnimation(fireball, config.img.fireball.key, 'fly');
+    setAnimation(fireball, config.assets.img.fireball.key, 'fly');
 
     sceneGraph.addObjSprite(fireball.sprite);
     lightManager.registerLightPointSprite(fireball.lightPoint);
@@ -435,7 +435,7 @@ function updateAllFireballs(game, poolManager, gridStore, sceneGraph, lightManag
 
 
 function createSlimeSprite(config) {
-    const slimeSprite = new AnimatedSprite(Assets.get(config.img.slime.key).animations['slime_idle'], false);
+    const slimeSprite = new AnimatedSprite(Assets.get(config.assets.img.slime.key).animations['slime_idle'], false);
     slimeSprite.anchor.set(0.5, 1);
     slimeSprite.scale.set(config.slime.spriteScale);
     return slimeSprite;
@@ -466,7 +466,7 @@ function createSlime(globalPixelX, globalPixelY, chunk, poolManager, sceneGraph,
     slime.isJumping = false;
     slime.velocity.set(0, 0);
     collisionManager.setPosition(slime.body, globalPixelX, globalPixelY);
-    setAnimation(slime, config.img.slime.key, 'slime_idle');
+    setAnimation(slime, config.assets.img.slime.key, 'slime_idle');
 
     chunk.addObj(slime, objectTypes.slime);
     sceneGraph.addObjSprite(slime.sprite);
@@ -541,7 +541,7 @@ function moveSlime(slime, gridStore, collisionManager, deltaMS) {
 }
 
 function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
-    if(isJumping && !slime.isJumping) audioManager.playAs3D(config.audio.slimeJump.key, slime.x, slime.y);
+    if(isJumping && !slime.isJumping) audioManager.playAs3D(config.assets.audio.slimeJump.key, slime.x, slime.y);
     slime.isJumping = isJumping;
 }
 
@@ -558,7 +558,7 @@ function updateAllSlimes(game, poolManager, gridStore, collisionManager, player,
             if(slime.idleDurationInMS <= 0) {
                 slime.state = slimeStates.roam;
                 slime.roamingDurationInMS = config.slime.roamingDurationInSec * 1000;
-                setAnimation(slime, config.img.slime.key, 'slime_run');
+                setAnimation(slime, config.assets.img.slime.key, 'slime_run');
             }
         } else if(slime.state === slimeStates.roam) {
             isJumping = MathUtil.inRange(slime.sprite.currentFrame, 6, 8);
@@ -569,7 +569,7 @@ function updateAllSlimes(game, poolManager, gridStore, collisionManager, player,
             if(slime.roamingDurationInMS <= 0) {
                 slime.state = slimeStates.idle;
                 slime.idleDurationInMS = config.slime.idleDurationInSec * 1000;
-                setAnimation(slime, config.img.slime.key, 'slime_idle');
+                setAnimation(slime, config.assets.img.slime.key, 'slime_idle');
             }
         } else if(slime.state === slimeStates.chase) {
             isJumping = MathUtil.inRange(slime.sprite.currentFrame, 6, 8);
@@ -610,7 +610,7 @@ function findWeightedCenterForShoreTiles(listenerPixelX, listenerPixelY, gridSto
     const sizeUnitsConverter = gridStore.getBorder().getSizeUnitsConverter();
     const chunkX = sizeUnitsConverter.chunkXFromPixelX(listenerPixelX);
     const chunkY = sizeUnitsConverter.chunkYFromPixelY(listenerPixelY);
-    const maxDistance = config.audio.surf['3d'].maxDistanceInPixel;
+    const maxDistance = config.assets.audio.surf['3d'].maxDistanceInPixel;
     const radiusInChunk = Math.ceil(maxDistance / Math.min(sizeUnitsConverter.chunkWidthInPixels(), sizeUnitsConverter.chunkHeightInPixels()));
     const halfTileWidth = sizeUnitsConverter.tileWidth / 2;
     const halfTileHeight = sizeUnitsConverter.tileHeight / 2;
@@ -643,7 +643,7 @@ function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
         return null;
     }
 
-    if(!surfVoice) surfVoice = audioManager.playAs3D(config.audio.surf.key, point.x, point.y);
+    if(!surfVoice) surfVoice = audioManager.playAs3D(config.assets.audio.surf.key, point.x, point.y);
     else audioManager.setVoicePosition(surfVoice, point.x, point.y);
     return surfVoice;
 }
@@ -1045,8 +1045,9 @@ class Game {
 
         await this.#loadConfig();
         await Promise.all([
-            Assets.load(this.#buildPixiAssetDescriptors(this.config)),
-            this.audioManager.loadAllAudioFor(this.config.audio)
+            Assets.load(this.#buildPixiAssetDescriptors(this.config, ["mainScene", "tombScene"])),
+            this.audioManager.loadAllAudioFor(this.config.assets.audio, ["mainScene", "tombScene"]),
+            this.uiManager.loadIcons(this.config.assets.icons, ["mainScene", "tombScene"])
         ]);
         await this.#prepareUI();
         this.#subscribeOnEvents();
@@ -1160,11 +1161,11 @@ class Game {
         this.config = await Assets.load({ alias: 'config', src: 'config/config.json' });
     }
 
-    #buildPixiAssetDescriptors(config) {
+    #buildPixiAssetDescriptors(config, bundles) {
         const groups = [
-            { groupName: 'img', items: config.img },
-            { groupName: 'shaders', items: config.shaders, parser: 'text' },
-            { groupName: 'tiledMaps', items: config.tiledMaps }
+            { groupName: 'img', items: config.assets.img },
+            { groupName: 'shaders', items: config.assets.shaders, parser: 'text' },
+            { groupName: 'tiledMaps', items: config.assets.tiledMaps }
         ];
 
         const seenKeys = new Set();
@@ -1172,6 +1173,8 @@ class Game {
 
         for(const { groupName, items, parser } of groups) {
             for(const [assetName, item] of Object.entries(items)) {
+                if(!item.bundles.some(bundle => bundles.includes(bundle))) continue;
+
                 if(typeof item?.key !== 'string' || item.key.trim() === '') throw new Error(`Asset config "${groupName}.${assetName}": non-empty "key" is required`);
                 if(typeof item?.filePath !== 'string' || item.filePath.trim() === '') throw new Error(`Asset config "${groupName}.${assetName}": non-empty "filePath" is required`);
                 if(seenKeys.has(item.key)) throw new Error(`Duplicate asset key "${item.key}" in "${groupName}.${assetName}"`);
@@ -1487,7 +1490,7 @@ class TombScene {
         //Включаем освещение
         this.game.lightManager.enableDungeonLighting();
 
-        this.game.audioManager.play(this.game.config.audio.dungeonAmbient.key)
+        this.game.audioManager.play(this.game.config.assets.audio.dungeonAmbient.key)
     }
 
     update(ticker) {

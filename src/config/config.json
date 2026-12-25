@@ -1,193 +1,212 @@
 {
-  "img": {
-    "seaTile": {
-      "key": "sea",
-      "filePath": "img/sea_tile.jpg"
-    },
-    "sandTile": {
-      "key": "sand",
-      "filePath": "img/sand_tile.jpg"
-    },
-    "grassTile": {
-      "key": "grass",
-      "filePath": "img/grass_tile.jpg"
-    },
-    "rockFloor": {
-      "key": "rockFloor",
-      "filePath": "img/rock_tile.png"
-    },
-    "tombWallsFloors": {
-      "key": "tomb_walls_floors",
-      "filePath": "img/tomb_walls_floor.png"
-    },
-    "trees": {
-      "key": "trees",
-      "filePath": "img/trees.json"
-    },
-    "tombEntrance": {
-      "key": "tomb",
-      "filePath": "img/tomb-entrance.png"
-    },
-    "player": {
-      "key": "player",
-      "filePath": "img/character.json"
-    },
-    "fireball": {
-      "key": "fireball",
-      "filePath": "img/fireball.json"
-    },
-    "explosion": {
-      "key": "explosion",
-      "filePath": "img/explosion.json"
-    },
-    "slime": {
-      "key": "slime",
-      "filePath": "img/slime.json"
-    },
-    "pointLightTexture": {
-      "key": "pointLightTexture",
-      "filePath": "img/point_light_texture.png"
-    },
-    "fireballWand": {
-      "key": "fireballWand",
-      "filePath": "img/fireball-wand.png"
-    }
-  },
-  "icons": {
-    "fireballWand": {
-      "key": "fireballWand",
-      "filePath": "icons/fireball-wand.svg"
-    },
-    "hotbarArmorHint": {
-      "key": "hotbar-armor-hint",
-      "filePath": "icons/hotbar-armor-hint.svg"
-    },
-    "hotbarBootsHint": {
-      "key": "hotbar-boots-hint",
-      "filePath": "icons/hotbar-boots-hint.svg"
-    }
-  },
-  "shaders": {
-    "ambientLighting": {
-      "key": "ambientLighting",
-      "filePath": "shaders/ambient-and-point-lighting.glsl"
-    },
-    "dungeonLighting": {
-      "key": "dungeonLighting",
-      "filePath": "shaders/dungeon-and-point-lighting.glsl"
-    }
-  },
-  "audio": {
-    "stepOnGrass": {
-      "key": "stepOnGrass",
-      "filePath": "sounds/step-on-grass.mp3",
-      "volume": 0.5,
-      "loop": true,
-      "pitchJitter": 0.1,
-      "concurrency": {
-        "maxInstances": 1,
-        "onLimit": "reject",
-        "cooldownInMs": 0
+  "assets": {
+    "icons": {
+      "fireballWand": {
+        "key": "fireballWand",
+        "filePath": "icons/fireball-wand.svg",
+        "bundles": ["mainScene", "tombScene"]
       }
     },
-    "stepOnSand": {
-      "key": "stepOnSand",
-      "filePath": "sounds/step-on-sand.mp3",
-      "volume": 0.8,
-      "loop": true,
-      "pitchJitter": 0.1,
-      "concurrency": {
-        "maxInstances": 1,
-        "onLimit": "reject",
-        "cooldownInMs": 0
-      }
-    },
-    "stepOnStone": {
-      "key": "stepOnStone",
-      "filePath": "sounds/step-on-stone.mp3",
-      "volume": 0.5,
-      "loop": true,
-      "pitchJitter": 0.1,
-      "concurrency": {
-        "maxInstances": 1,
-        "onLimit": "reject",
-        "cooldownInMs": 0
-      }
-    },
-    "fireballShoot": {
-      "key": "fireballShoot",
-      "filePath": "sounds/fireball-shoot.mp3",
-      "volume": 1,
-      "loop": false,
-      "pitchJitter": 0.08,
-      "concurrency": {
-        "maxInstances": 5,
-        "onLimit": "replaceOldest",
-        "cooldownInMs": 20
-      }
-    },
-    "fireballExplosion": {
-      "key": "fireballExplosion",
-      "filePath": "sounds/fireball-explosion.mp3",
-      "volume": 1,
-      "loop": false,
-      "pitchJitter": 0.1,
-      "concurrency": {
-        "maxInstances": 5,
-        "onLimit": "replaceQuietest",
-        "cooldownInMs": 20
+    "audio": {
+      "stepOnStone": {
+        "key": "stepOnStone",
+        "filePath": "sounds/step-on-stone.mp3",
+        "volume": 0.5,
+        "loop": true,
+        "pitchJitter": 0.1,
+        "concurrency": {
+          "maxInstances": 1,
+          "onLimit": "reject",
+          "cooldownInMs": 0
+        },
+        "bundles": ["mainScene", "tombScene"]
       },
-      "3d": {
-        "maxDistanceInPixel": 700
-      }
-    },
-    "dungeonAmbient": {
-      "key": "dungeonAmbient",
-      "filePath": "sounds/dungeon-ambient.mp3",
-      "volume": 1,
-      "loop": true,
-      "pitchJitter": 0,
-      "concurrency": {
-        "maxInstances": 1,
-        "onLimit": "reject",
-        "cooldownInMs": 0
-      }
-    },
-    "surf": {
-      "key": "surf",
-      "filePath": "sounds/surf.mp3",
-      "volume": 1,
-      "loop": true,
-      "pitchJitter": 0.08,
-      "concurrency": {
-        "maxInstances": 1,
-        "onLimit": "reject",
-        "cooldownInMs": 0
+      "fireballShoot": {
+        "key": "fireballShoot",
+        "filePath": "sounds/fireball-shoot.mp3",
+        "volume": 1,
+        "loop": false,
+        "pitchJitter": 0.08,
+        "concurrency": {
+          "maxInstances": 5,
+          "onLimit": "replaceOldest",
+          "cooldownInMs": 20
+        },
+        "bundles": ["mainScene", "tombScene"]
       },
-      "3d": {
-        "maxDistanceInPixel": 1000
+      "fireballExplosion": {
+        "key": "fireballExplosion",
+        "filePath": "sounds/fireball-explosion.mp3",
+        "volume": 1,
+        "loop": false,
+        "pitchJitter": 0.1,
+        "concurrency": {
+          "maxInstances": 5,
+          "onLimit": "replaceQuietest",
+          "cooldownInMs": 20
+        },
+        "3d": {
+          "maxDistanceInPixel": 700
+        },
+        "bundles": ["mainScene", "tombScene"]
+      },
+      "stepOnGrass": {
+        "key": "stepOnGrass",
+        "filePath": "sounds/step-on-grass.mp3",
+        "volume": 0.5,
+        "loop": true,
+        "pitchJitter": 0.1,
+        "concurrency": {
+          "maxInstances": 1,
+          "onLimit": "reject",
+          "cooldownInMs": 0
+        },
+        "bundles": ["mainScene"]
+      },
+      "stepOnSand": {
+        "key": "stepOnSand",
+        "filePath": "sounds/step-on-sand.mp3",
+        "volume": 0.8,
+        "loop": true,
+        "pitchJitter": 0.1,
+        "concurrency": {
+          "maxInstances": 1,
+          "onLimit": "reject",
+          "cooldownInMs": 0
+        },
+        "bundles": ["mainScene"]
+      },
+      "surf": {
+        "key": "surf",
+        "filePath": "sounds/surf.mp3",
+        "volume": 1,
+        "loop": true,
+        "pitchJitter": 0.08,
+        "concurrency": {
+          "maxInstances": 1,
+          "onLimit": "reject",
+          "cooldownInMs": 0
+        },
+        "3d": {
+          "maxDistanceInPixel": 1000
+        },
+        "bundles": ["mainScene"]
+      },
+      "slimeJump": {
+        "key": "slimeJump",
+        "filePath": "sounds/slime-jump.mp3",
+        "volume": 0.5,
+        "loop": false,
+        "pitchJitter": 0.1,
+        "concurrency": {
+          "maxInstances": 3,
+          "onLimit": "replaceQuietest",
+          "cooldownInMs": 60
+        },
+        "3d": {
+          "maxDistanceInPixel": 800
+        },
+        "bundles": ["mainScene"]
+      },
+      "dungeonAmbient": {
+        "key": "dungeonAmbient",
+        "filePath": "sounds/dungeon-ambient.mp3",
+        "volume": 1,
+        "loop": true,
+        "pitchJitter": 0,
+        "concurrency": {
+          "maxInstances": 1,
+          "onLimit": "reject",
+          "cooldownInMs": 0
+        },
+        "bundles": ["tombScene"]
       }
     },
-    "slimeJump": {
-      "key": "slimeJump",
-      "filePath": "sounds/slime-jump.mp3",
-      "volume": 0.5,
-      "loop": false,
-      "pitchJitter": 0.1,
-      "concurrency": {
-        "maxInstances": 3,
-        "onLimit": "replaceQuietest",
-        "cooldownInMs": 60
+    "img": {
+      "player": {
+        "key": "player",
+        "filePath": "img/character.json",
+        "bundles": ["mainScene", "tombScene"]
       },
-      "3d": {
-        "maxDistanceInPixel": 800
+      "fireball": {
+        "key": "fireball",
+        "filePath": "img/fireball.json",
+        "bundles": ["mainScene", "tombScene"]
+      },
+      "explosion": {
+        "key": "explosion",
+        "filePath": "img/explosion.json",
+        "bundles": ["mainScene", "tombScene"]
+      },
+      "pointLightTexture": {
+        "key": "pointLightTexture",
+        "filePath": "img/point_light_texture.png",
+        "bundles": ["mainScene", "tombScene"]
+      },
+      "fireballWand": {
+        "key": "fireballWand",
+        "filePath": "img/fireball-wand.png",
+        "bundles": ["mainScene", "tombScene"]
+      },
+      "seaTile": {
+        "key": "sea",
+        "filePath": "img/sea_tile.jpg",
+        "bundles": ["mainScene"]
+      },
+      "sandTile": {
+        "key": "sand",
+        "filePath": "img/sand_tile.jpg",
+        "bundles": ["mainScene"]
+      },
+      "grassTile": {
+        "key": "grass",
+        "filePath": "img/grass_tile.jpg",
+        "bundles": ["mainScene"]
+      },
+      "rockFloor": {
+        "key": "rockFloor",
+        "filePath": "img/rock_tile.png",
+        "bundles": ["mainScene"]
+      },
+      "trees": {
+        "key": "trees",
+        "filePath": "img/trees.json",
+        "bundles": ["mainScene"]
+      },
+      "tombEntrance": {
+        "key": "tomb",
+        "filePath": "img/tomb-entrance.png",
+        "bundles": ["mainScene"]
+      },
+      "slime": {
+        "key": "slime",
+        "filePath": "img/slime.json",
+        "bundles": ["mainScene"]
+      },
+      "tombWallsFloors": {
+        "key": "tomb_walls_floors",
+        "filePath": "img/tomb_walls_floor.png",
+        "bundles": ["mainScene"]
       }
-    }
-  },
-  "tiledMaps": {
-    "tomb": {
-      "key": "tombMap",
-      "filePath": "tiled/tomb.json"
+    },
+    "shaders": {
+      "ambientLighting": {
+        "key": "ambientLighting",
+        "filePath": "shaders/ambient-and-point-lighting.glsl",
+        "bundles": ["mainScene"]
+      },
+      "dungeonLighting": {
+        "key": "dungeonLighting",
+        "filePath": "shaders/dungeon-and-point-lighting.glsl",
+        "bundles": ["tombScene"]
+      }
+    },
+    "tiledMaps": {
+      "tomb": {
+        "key": "tombMap",
+        "filePath": "tiled/tomb.json",
+        "bundles": ["tombScene"]
+      }
     }
   },
 
@@ -279,6 +298,7 @@
   },
   "items": {
     "fireballWand": {
+      "key": "fireballWand",
       "iconKey": "fireballWand",
       "imgKey": "fireballWand",
       "maxStackSize": 1,

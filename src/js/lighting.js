@@ -10,9 +10,9 @@ export class LightManager {
         this.afternoonPhaseTransitionFraction = config.time.afternoonPhaseTransitionFraction;
         this.eveningPhaseTransitionFraction = config.time.eveningPhaseTransitionFraction;
         this.nightPhaseTransitionFraction = config.time.nightPhaseTransitionFraction;
-        this.ambientLightingShaderKey = config.shaders.ambientLighting.key;
-        this.dungeonLightingShaderKey = config.shaders.dungeonLighting.key;
-        this.pointLightTextureKey = config.img.pointLightTexture.key;
+        this.ambientLightingShaderKey = config.assets.shaders.ambientLighting.key;
+        this.dungeonLightingShaderKey = config.assets.shaders.dungeonLighting.key;
+        this.pointLightTextureKey = config.assets.img.pointLightTexture.key;
 
         this.#prepareGlobalLighting(targetContainer);
     }
