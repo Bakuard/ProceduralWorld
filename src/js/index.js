@@ -18,6 +18,8 @@ import * as MathUtil from './mathUtil';
 import {TiledParser} from "./tiledParser";
 import {SceneManager} from "./scenes";
 import {AudioManager} from "./audio";
+import * as eventsName from "./eventsName";
+import {hotBarArmorEvent, hotBarBootsEvent, hotBarLeftHandEvent, hotBarRightHandEvent} from "./eventsName";
 
 const slimeStates = Object.freeze({
     idle: 'idle',
@@ -55,12 +57,14 @@ function handleFireballAndSlimeCollision(fireball, slime, game, poolManager, gri
 class Inventory {
     #items;
     #maxSize;
+    #modificationCounter;
 
     constructor(maxSize) {
         if(maxSize <= 0 || !Number.isInteger(maxSize)) throw new Error(`maxSize must be integer and > 0. maxSize=${maxSize}`);
 
         this.#items = new Array(maxSize).fill(null);
         this.#maxSize = maxSize;
+        this.#modificationCounter = 0;
     }
 
     increaseItem(itemName, config, count = 1) {
@@ -85,6 +89,7 @@ class Inventory {
             count -= addedItemsToStack;
         }
 
+        this.#modificationCounter++;
         return count;
     }
 
@@ -100,6 +105,8 @@ class Inventory {
             else this.#items[i] = null;
             count = Math.max(0, count - oldAmount);
         }
+
+        this.#modificationCounter++;
         return count;
     }
 
@@ -107,12 +114,32 @@ class Inventory {
         const temp = this.#getItem(firstIndex);
         this.#items[firstIndex] = this.#getItem(secondIndex);
         this.#items[secondIndex] = temp;
+        this.#modificationCounter++;
     }
 
     throwStack(index) {
         const item = this.#getItem(index);
         this.#items[index] = null;
+        this.#modificationCounter++;
         return item ? { name: item.name, amount: item.amount } : null;
+    }
+
+    toggleItemActive(itemIndex) {
+        const item = this.#getItem(itemIndex);
+        if(item && item.activated) item.active = !item.active;
+    }
+
+    hasActivatedItem(itemName) {
+        const item = this.#items.find(item => item.name === itemName);
+        return item?.active ?? false;
+    }
+
+    isItemActive(index) {
+        return this.#getItem(index).active ?? false;
+    }
+
+    isItemActivated(index) {
+        return this.#getItem(index).activated;
     }
 
     getItemAmount(index) {
@@ -129,6 +156,10 @@ class Inventory {
             if(item) currentFullness += item.amount / item.maxStackSize;
         }
         return currentFullness / this.#maxSize;
+    }
+
+    getModificationCount() {
+        return this.#modificationCounter;
     }
 
 
@@ -174,7 +205,7 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
     player.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, config.player.bodyWidth, config.player.bodyHeight, 0.5, 1, player);
     player.hotbar.hands.increaseItem(config.items.fireballWand.key, config);
 
-    eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap);
+    eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap, eventsName.hotBarLeftHandEvent, eventsName.hotBarRightHandEvent, eventsName.hotBarArmorEvent, eventsName.hotBarBootsEvent);
     sceneGraph.addObjSprite(player.sprite);
     setAnimation(player, config.assets.img.player.key, 'idle');
     return player;
@@ -261,7 +292,7 @@ function consumeEnergyWhileAttack(player, config) {
 
 function playerAttack(player, eventManager, calendar, camera, poolManager, sceneGraph, lightManager, collisionManager, audioManager, config) {
     const pointerTap = eventManager.pullEvent('Player', InputEvents.PointerTap);
-    if(pointerTap && player.fireTimer.checkThenReset(calendar.getTotalMs()) && consumeEnergyWhileAttack(player, config)) {
+    if(pointerTap && player.hotbar.hands.hasActivatedItem(config.items.fireballWand.key) && player.fireTimer.checkThenReset(calendar.getTotalMs()) && consumeEnergyWhileAttack(player, config)) {
         const aimX = camera.toGlobalPixelX(pointerTap.global.x);
         const aimY = camera.toGlobalPixelY(pointerTap.global.y);
         createFireball(player.x, player.y - player.sprite.height / 2, aimX, aimY, config.fireball.lifeTimeInMillis, config.fireball.speed, config.fireball.damage, player, poolManager, sceneGraph, lightManager, collisionManager, config);
@@ -312,7 +343,13 @@ function updatePlayerMoveSounds(player, gridStore, audioManager, config) {
     if(audioKey) player.stepSound = audioManager.play(audioKey);
 }
 
+function listenHotbarEvents(player, eventManager) {
+    const event = eventManager.pullEvent('Player', eventsName.hotBarLeftHandEvent);
+    if(event && player.hotbar.hands.isItemActivated(0)) player.hotbar.hands.toggleItemActive(0);
+}
+
 function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, poolManager, sceneGraph, lightManager, audioManager, config, deltaMS) {
+    listenHotbarEvents(player, eventManager);
     calculatePlayerVelocity(player, eventManager, deltaMS);
     adjustPlayerVelocityByTiles(player, gridStore, collisionManager);
     applyPlayerMovement(player, collisionManager, config, deltaMS);
@@ -918,6 +955,7 @@ function updateMinimapView(minimap, poolManager, border, sizeUnitsConverter, eve
 
 function updateHUD(uiManager, player) {
     uiManager.setEnergy(player.energy.currentEnergy, player.energy.maxEnergy, player.energy.receivedDamaged);
+    uiManager.updateHotbar(player.hotbar);
 }
 
 
@@ -1140,7 +1178,7 @@ class Game {
     }
 
     updateCamera(border, globalPixelX, globalPixelY) {
-        const scaleEvent = this.eventManager.pullEvent('Camera', 'scaleWorld');
+        const scaleEvent = this.eventManager.pullEvent('Camera', eventsName.scaleWorldEvent);
         if(scaleEvent) this.camera.scaleBy(scaleEvent.deltaY > 0 ? -0.1 : 0.1);
 
         this.camera.followIfOutOfDeadZone(globalPixelX, globalPixelY);
@@ -1205,7 +1243,7 @@ class Game {
         this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph);
 
         this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);
-        this.eventManager.registerInbox('Camera', 'scaleWorld');
+        this.eventManager.registerInbox('Camera', eventsName.scaleWorldEvent);
         this.lightManager = new LightManager(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, 0.5, this.view.sceneGraph.gameObjects, this.config);
     }
 
@@ -1238,8 +1276,10 @@ class Game {
             if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(InputEvents.PointerTap, event);
         });
         this.view.sceneGraph.gameObjects.on('wheel', event => {
-            if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent('scaleWorld', event);
+            if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(eventsName.scaleWorldEvent, event);
         });
+
+        this.uiManager.onHotbarSlotClick(eventName => this.eventManager.pushEvent(eventName, eventName));
     }
 }
 

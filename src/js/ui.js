@@ -1,5 +1,9 @@
+import * as eventsName from "./eventsName";
+
 export class UIManager {
     constructor() {
+        this.icons = {};
+
         this.gameHud = document.querySelector('#game-hud');
 
         this.availableEnergy = this.gameHud.querySelector('.energy-bar-available-energy');
@@ -8,10 +12,11 @@ export class UIManager {
         this.lastEnergyPercent = -1;
         this.lastDamagePercent = -1;
 
-        this.hotbarLeftHand = this.gameHud.querySelector('#hotbar-left-hand');
-        this.hotbarRightHand = this.gameHud.querySelector('#hotbar-right-hand');
-        this.hotbarArmor = this.gameHud.querySelector('#hotbar-armor');
-        this.hotbarBoots = this.gameHud.querySelector('#hotbar-boots');
+        this.hotbarLeftHand = this.gameHud.querySelector('#hotbar-left-hand > img');
+        this.hotbarRightHand = this.gameHud.querySelector('#hotbar-right-hand > img');
+        this.hotbarArmor = this.gameHud.querySelector('#hotbar-armor > img');
+        this.hotbarBoots = this.gameHud.querySelector('#hotbar-boots > img');
+        this.modificationCount = 0;
 
         this.gameOverModal = document.querySelector('#game-over');
         this.gamePauseModal = document.querySelector('#game-pause');
@@ -21,7 +26,15 @@ export class UIManager {
 
     async loadIcons(iconsConfig, bundles) {
         const filteredIconsConfig = Object.values(iconsConfig).filter(conf => conf.bundles.some(bundle => bundles.includes(bundle)));
-        await Promise.all(filteredIconsConfig.map(conf => this.#loadIcon(conf)));
+        await Promise.all(filteredIconsConfig.map(iconConfig => {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = () => reject(new Error(`Failed to load icon "${iconConfig.key}" (${iconConfig.filePath})`));
+                img.src = iconConfig.filePath;
+                this.icons[iconConfig.key] = img;
+            });
+        }));
     }
 
 
@@ -43,6 +56,22 @@ export class UIManager {
             this.lastEnergyPercent = currentEnergyPercent;
             this.lastDamagePercent = receivedDamagePercent;
         }
+    }
+
+    updateHotbar(playerHotbar) {
+        if(this.modificationCount === playerHotbar.hands.getModificationCount()) return;
+
+        const itemName = playerHotbar.hands.getItemName(0);
+        if(itemName) this.hotbarLeftHand.src = this.icons[itemName].src;
+        if(playerHotbar.hands.isItemActive(0)) this.hotbarLeftHand.classList.add('activated-item');
+        else this.hotbarLeftHand.classList.remove('activated-item');
+    }
+
+    onHotbarSlotClick(callback) {
+        this.hotbarLeftHand.addEventListener('click', () => callback(eventsName.hotBarLeftHandEvent));
+        this.hotbarRightHand.addEventListener('click', () => callback(eventsName.hotBarRightHandEvent));
+        this.hotbarArmor.addEventListener('click', () => callback(eventsName.hotBarArmorEvent));
+        this.hotbarBoots.addEventListener('click', () => callback(eventsName.hotBarBootsEvent));
     }
 
     showHud() {
@@ -142,15 +171,5 @@ export class UIManager {
     #hideUiScreen(container) {
         container.classList.add('hidden');
         container.abortController?.abort();
-    }
-
-
-    #loadIcon(iconConfig) {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => resolve(img);
-            img.onerror = () => reject(new Error(`Failed to load icon "${iconConfig.key}" (${iconConfig.filePath})`));
-            img.src = iconConfig.filePath;
-        });
     }
 }
