@@ -19,7 +19,10 @@ import { TiledParser } from './tiledParser';
 import { SceneManager } from './scenes';
 import { AudioManager } from './audio';
 import * as eventsName from './eventsName';
-import { hotBarArmorEvent, hotBarBootsEvent, hotBarLeftHandEvent, hotBarRightHandEvent } from './eventsName';
+import {
+    hotBarArmorClickEvent, hotBarBootsClickEvent,
+    hotBarDropItemToSlotEvent, hotBarDropItemToWorldEvent, hotBarLeftHandClickEvent, hotBarRightHandClickEvent
+} from './eventsName';
 
 const slimeStates = Object.freeze({
     idle: 'idle',
@@ -129,17 +132,17 @@ class Inventory {
         if(item && item.activated) item.active = !item.active;
     }
 
-    hasActivatedItem(itemName) {
-        const item = this.#items.find(item => item.name === itemName);
+    hasActiveItem(itemName) {
+        const item = this.#items.find(item => item && item.name === itemName);
         return item?.active ?? false;
     }
 
     isItemActive(index) {
-        return this.#getItem(index).active ?? false;
+        return this.#getItem(index)?.active ?? false;
     }
 
     isItemActivated(index) {
-        return this.#getItem(index).activated;
+        return this.#getItem(index)?.activated ?? false;
     }
 
     getItemAmount(index) {
@@ -205,7 +208,9 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
     player.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, config.player.bodyWidth, config.player.bodyHeight, 0.5, 1, player);
     player.hotbar.hands.increaseItem(config.items.fireballWand.key, config);
 
-    eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap, eventsName.hotBarLeftHandEvent, eventsName.hotBarRightHandEvent, eventsName.hotBarArmorEvent, eventsName.hotBarBootsEvent);
+    eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap,
+        eventsName.hotBarLeftHandClickEvent, eventsName.hotBarRightHandClickEvent, eventsName.hotBarArmorClickEvent, eventsName.hotBarBootsClickEvent,
+        eventsName.hotBarDropItemToSlotEvent, eventsName.hotBarDropItemToWorldEvent);
     sceneGraph.addObjSprite(player.sprite);
     setAnimation(player, config.assets.img.player.key, 'idle');
     return player;
@@ -292,7 +297,7 @@ function consumeEnergyWhileAttack(player, config) {
 
 function playerAttack(player, eventManager, calendar, camera, poolManager, sceneGraph, lightManager, collisionManager, audioManager, config) {
     const pointerTap = eventManager.pullEvent('Player', InputEvents.PointerTap);
-    if(pointerTap && player.hotbar.hands.hasActivatedItem(config.items.fireballWand.key) && player.fireTimer.checkThenReset(calendar.getTotalMs()) && consumeEnergyWhileAttack(player, config)) {
+    if(pointerTap && player.hotbar.hands.hasActiveItem(config.items.fireballWand.key) && player.fireTimer.checkThenReset(calendar.getTotalMs()) && consumeEnergyWhileAttack(player, config)) {
         const aimX = camera.toGlobalPixelX(pointerTap.global.x);
         const aimY = camera.toGlobalPixelY(pointerTap.global.y);
         createFireball(player.x, player.y - player.sprite.height / 2, aimX, aimY, config.fireball.lifeTimeInMillis, config.fireball.speed, config.fireball.damage, player, poolManager, sceneGraph, lightManager, collisionManager, config);
@@ -344,8 +349,11 @@ function updatePlayerMoveSounds(player, gridStore, audioManager, config) {
 }
 
 function listenHotbarEvents(player, eventManager) {
-    const event = eventManager.pullEvent('Player', eventsName.hotBarLeftHandEvent);
-    if(event && player.hotbar.hands.isItemActivated(0)) player.hotbar.hands.toggleItemActive(0);
+    const clickEvent = eventManager.pullEvent('Player', eventsName.hotBarLeftHandClickEvent) ?? eventManager.pullEvent('Player', eventsName.hotBarRightHandClickEvent);
+    if(clickEvent && player.hotbar.hands.isItemActivated(clickEvent.index)) player.hotbar.hands.toggleItemActive(clickEvent.index);
+
+    const dropToSlotEvent = eventManager.pullEvent('Player', eventsName.hotBarDropItemToSlotEvent);
+    if(dropToSlotEvent && dropToSlotEvent.fromGroup === 'hands' && dropToSlotEvent.toGroup === 'hands') player.hotbar.hands.switchItems(dropToSlotEvent.fromIndex, dropToSlotEvent.toIndex);
 }
 
 function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, poolManager, sceneGraph, lightManager, audioManager, config, deltaMS) {
@@ -1279,7 +1287,8 @@ class Game {
             if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(eventsName.scaleWorldEvent, event);
         });
 
-        this.uiManager.onHotbarSlotClick(eventName => this.eventManager.pushEvent(eventName, eventName));
+        this.uiManager.onHotbarSlotClick(event => this.eventManager.pushEvent(event.eventName, event));
+        this.uiManager.onHotbarSlotDropToSlot(event => this.eventManager.pushEvent(event.eventName, event));
     }
 }
 

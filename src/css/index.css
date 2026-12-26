@@ -185,16 +185,17 @@ canvas {
     box-sizing: border-box;
     border: 4px solid white;
     border-radius: 6px;
+    pointer-events: auto;
+    user-select: none;
+    touch-action: none;
 }
 
 .hotbar-slot > img {
     width: 100%;
     height: 100%;
-    pointer-events: auto;
-}
-
-.activated-item {
-    background-color: #66666699;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
 }
 
 .hotbar-slot-armor {
@@ -203,4 +204,18 @@ canvas {
 
 .hotbar-slot-boots {
     background-image: url('../icons/hotbar-boots-hint.svg');
+}
+
+.hotbar-slot.activated-item {
+    background-color: #66666699;
+}
+
+.hotbar-slot.drop-target-hover {
+    border-color: #ffd54f;
+}
+
+.dragged-hotbar-slot {
+    position: relative;
+    z-index: 1000;
+    will-change: transform;
 }

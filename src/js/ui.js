@@ -12,16 +12,19 @@ export class UIManager {
         this.lastEnergyPercent = -1;
         this.lastDamagePercent = -1;
 
-        this.hotbarLeftHand = this.gameHud.querySelector('#hotbar-left-hand > img');
-        this.hotbarRightHand = this.gameHud.querySelector('#hotbar-right-hand > img');
-        this.hotbarArmor = this.gameHud.querySelector('#hotbar-armor > img');
-        this.hotbarBoots = this.gameHud.querySelector('#hotbar-boots > img');
+        this.hotbarLeftHand = this.gameHud.querySelector('#hotbar-left-hand');
+        this.hotbarRightHand = this.gameHud.querySelector('#hotbar-right-hand');
+        this.hotbarArmor = this.gameHud.querySelector('#hotbar-armor');
+        this.hotbarBoots = this.gameHud.querySelector('#hotbar-boots');
         this.modificationCount = 0;
+        this.dragAndDrop = null;
 
         this.gameOverModal = document.querySelector('#game-over');
         this.gamePauseModal = document.querySelector('#game-pause');
 
         this.mainMenu = document.querySelector('#main-menu');
+
+        this.#prepareDragAndDrop();
     }
 
     async loadIcons(iconsConfig, bundles) {
@@ -61,17 +64,23 @@ export class UIManager {
     updateHotbar(playerHotbar) {
         if(this.modificationCount === playerHotbar.hands.getModificationCount()) return;
 
-        const itemName = playerHotbar.hands.getItemName(0);
-        if(itemName) this.hotbarLeftHand.src = this.icons[itemName].src;
-        if(playerHotbar.hands.isItemActive(0)) this.hotbarLeftHand.classList.add('activated-item');
-        else this.hotbarLeftHand.classList.remove('activated-item');
+        this.#updateItemSelection(this.hotbarLeftHand, playerHotbar.hands.getItemName(0), playerHotbar.hands.isItemActive(0));
+        this.#updateItemSelection(this.hotbarRightHand, playerHotbar.hands.getItemName(1), playerHotbar.hands.isItemActive(1));
     }
 
     onHotbarSlotClick(callback) {
-        this.hotbarLeftHand.addEventListener('click', () => callback(eventsName.hotBarLeftHandEvent));
-        this.hotbarRightHand.addEventListener('click', () => callback(eventsName.hotBarRightHandEvent));
-        this.hotbarArmor.addEventListener('click', () => callback(eventsName.hotBarArmorEvent));
-        this.hotbarBoots.addEventListener('click', () => callback(eventsName.hotBarBootsEvent));
+        this.hotbarLeftHand.addEventListener('click', () => callback({ eventName: eventsName.hotBarLeftHandClickEvent, index: Number(this.hotbarLeftHand.dataset.index) }));
+        this.hotbarRightHand.addEventListener('click', () => callback({ eventName: eventsName.hotBarRightHandClickEvent, index: Number(this.hotbarRightHand.dataset.index) }));
+        this.hotbarArmor.addEventListener('click', () => callback({ eventName: eventsName.hotBarArmorClickEvent, index: 0 }));
+        this.hotbarBoots.addEventListener('click', () => callback({ eventName: eventsName.hotBarBootsClickEvent, index: 0 }));
+    }
+
+    onHotbarSlotDropToSlot(callback) {
+        this.dropToSlotCallback = callback;
+    }
+
+    onHotbarSlotDropToWorld(callback) {
+        this.dropToWorldCallback = callback;
     }
 
     showHud() {
@@ -80,6 +89,7 @@ export class UIManager {
 
     hideHud() {
         this.gameHud.classList.add('hidden');
+        this.#resetDragAndDrop();
     }
 
 
@@ -153,6 +163,8 @@ export class UIManager {
 
 
     #prepareUiScreen(container) {
+        this.#resetDragAndDrop();
+
         container.abortController?.abort();
 
         container.abortController = new AbortController();
@@ -171,5 +183,83 @@ export class UIManager {
     #hideUiScreen(container) {
         container.classList.add('hidden');
         container.abortController?.abort();
+    }
+
+
+    #updateItemSelection(slotContainer, itemName, isActive) {
+        const img = slotContainer.querySelector('img');
+        if(itemName) img.src = this.icons[itemName].src;
+        img.classList.toggle('hidden', itemName == null);
+        slotContainer.classList.toggle('activated-item', isActive);
+    }
+
+    #prepareDragAndDrop() {
+        window.addEventListener('pointermove', event => {
+            if(!this.dragAndDrop) return;
+
+            const deltaX = event.clientX - this.dragAndDrop.startPoint.x;
+            const deltaY = event.clientY - this.dragAndDrop.startPoint.y;
+            const isDragging = Math.abs(deltaX) >= 6 || Math.abs(deltaY) >= 6;
+            if(!this.dragAndDrop.isDragging && isDragging) {
+                this.dragAndDrop.isDragging = true;
+                this.dragAndDrop.img.classList.add('dragged-hotbar-slot');
+            }
+
+            if(this.dragAndDrop.isDragging) {
+                this.dragAndDrop.img.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
+
+                const nextHoveredSlot = document.elementFromPoint(event.clientX, event.clientY)?.closest('.hotbar-slot');
+                if(this.dragAndDrop.hoveredSlot !== nextHoveredSlot) {
+                    this.dragAndDrop.hoveredSlot?.classList.remove('drop-target-hover');
+                    this.dragAndDrop.hoveredSlot = nextHoveredSlot;
+                    this.dragAndDrop.hoveredSlot?.classList.add('drop-target-hover');
+                }
+            }
+        });
+        window.addEventListener('pointerup', event => {
+            if(!this.dragAndDrop) return;
+
+            const elementUnderPointer = document.elementFromPoint(event.clientX, event.clientY);
+            const targetSlot = elementUnderPointer?.closest('.hotbar-slot');
+            const canvasContainer =  elementUnderPointer?.closest('#game-canvas-container');
+            const fromIndex = Number(this.dragAndDrop.startSlot.dataset.index ?? 0);
+            const fromGroup = this.dragAndDrop.startSlot.dataset.group;
+            if(targetSlot && targetSlot !== this.dragAndDrop.startSlot && this.dragAndDrop.isDragging) {
+                const toGroup = targetSlot.dataset.group;
+                const toIndex = Number(targetSlot.dataset.index ?? 0);
+                this.dropToSlotCallback?.({ eventName: eventsName.hotBarDropItemToSlotEvent, fromGroup, fromIndex, toGroup, toIndex });
+            } else if(!targetSlot && canvasContainer && this.dragAndDrop.isDragging) {
+                const rect = canvasContainer.getBoundingClientRect();
+                this.dropToWorldCallback?.({ eventName: eventsName.hotBarDropItemToSlotEvent, fromGroup, fromIndex, viewportX: event.clientX - rect.left, viewportY: event.clientY - rect.top });
+            }
+
+            this.#resetDragAndDrop();
+        });
+        window.addEventListener('pointercancel', event => this.#resetDragAndDrop());
+        window.addEventListener('blur', () => this.#resetDragAndDrop());
+        this.#subscribeOnHotbarSlotPointerDown(this.hotbarLeftHand);
+        this.#subscribeOnHotbarSlotPointerDown(this.hotbarRightHand);
+        this.#subscribeOnHotbarSlotPointerDown(this.hotbarArmor);
+        this.#subscribeOnHotbarSlotPointerDown(this.hotbarBoots);
+    }
+
+    #resetDragAndDrop() {
+        if(!this.dragAndDrop) return;
+
+        this.dragAndDrop.img.style.transform = '';
+        this.dragAndDrop.img.classList.remove('dragged-hotbar-slot');
+        this.dragAndDrop.hoveredSlot?.classList.remove('drop-target-hover');
+        this.dragAndDrop = null;
+    }
+
+    #subscribeOnHotbarSlotPointerDown(slotContainer) {
+        slotContainer.addEventListener('pointerdown', event => {
+            if(event.button !== 0) return;
+
+            const img = slotContainer.querySelector('img');
+            if(img.classList.contains('hidden')) return;
+
+            this.dragAndDrop = { startPoint: { x: event.clientX, y: event.clientY }, startSlot: slotContainer, isDragging: false, img };
+        });
     }
 }
