@@ -14,7 +14,7 @@ export class IntervalTimer {
 
     tick(deltaTimeMS) {
         this.elapsedMs += deltaTimeMS;
-        if (this.elapsedMs >= this.durationMs) {
+        if(this.elapsedMs >= this.durationMs) {
             this.elapsedMs = this.elapsedMs - this.durationMs;
             return true;
         }

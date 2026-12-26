@@ -1,6 +1,6 @@
 import Matter from 'matter-js';
-import {DenseArray} from "./unorderedPool";
-import {Vector} from "./vector";
+import { DenseArray } from './unorderedPool';
+import { Vector } from './vector';
 
 export class CollisionManager {
     constructor() {
@@ -172,7 +172,7 @@ export class CollisionManager {
 
     #createBody(pixelX, pixelY, anchorX, anchorY, width, height) {
         const body = { width, height };
-        body.anchor = { normalX: anchorX,  normalY: anchorY, x: pixelX, y: pixelY, baseOffsetFromCenter: new Vector(), offsetFromCenter: new Vector() };
+        body.anchor = { normalX: anchorX, normalY: anchorY, x: pixelX, y: pixelY, baseOffsetFromCenter: new Vector(), offsetFromCenter: new Vector() };
         this.#recalculateAnchorOffset(body.anchor, width, height);
         body.center = { x: pixelX + body.anchor.offsetFromCenter.x, y: pixelY + body.anchor.offsetFromCenter.y };
         return body;

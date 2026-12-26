@@ -10,7 +10,9 @@
     "vite:preview": "vite preview",
     "electron:start": "electron-forge start",
     "electron:package": "electron-forge package",
-    "electron:make": "electron-forge make"
+    "electron:make": "electron-forge make",
+    "format": "eslint --fix src",
+    "format:check": "eslint src"
   },
   "private": true,
   "dependencies": {
@@ -28,7 +30,9 @@
     "@electron-forge/plugin-auto-unpack-natives": "^7.8.1",
     "@electron-forge/plugin-fuses": "^7.8.1",
     "@electron/fuses": "^1.8.0",
+    "@stylistic/eslint-plugin": "^6.1.1",
     "electron": "37.2.4",
+    "eslint": "^10.17.0",
     "vite": "^6.3.5",
     "vite-plugin-static-copy": "^4.1.1"
   }

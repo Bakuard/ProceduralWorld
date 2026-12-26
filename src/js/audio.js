@@ -60,14 +60,14 @@ export class AudioManager {
         if(!audioData) return;
 
         audioData.audio.stop(voice.id);
-        this.#removeVoiceFromAudioData(audioData, voice.id)
+        this.#removeVoiceFromAudioData(audioData, voice.id);
     }
 
     stopWithFade(voice, fadeOutMs) {
         const audioData = this.#getAudioDataByVoice(voice);
         if(!audioData) return;
 
-        this.#removeVoiceFromAudioData(audioData, voice.id)
+        this.#removeVoiceFromAudioData(audioData, voice.id);
 
         const audio = audioData.audio;
         const currentVolume = audio.volume(voice.id);
@@ -159,7 +159,7 @@ export class AudioManager {
         this.loadedAudio[config.key] = audioData;
 
         audio.on('end', id => {
-            if(!audio.loop(id)) this.#removeVoiceFromAudioData(audioData, id)
+            if(!audio.loop(id)) this.#removeVoiceFromAudioData(audioData, id);
         });
         audio.on('stop', id => this.#removeVoiceFromAudioData(audioData, id));
         audio.on('playerror', id => this.#removeVoiceFromAudioData(audioData, id));

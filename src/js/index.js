@@ -1,25 +1,25 @@
-import {WebGLRenderer, Assets, Container, Sprite, AnimatedSprite, Graphics, Matrix, Texture, Rectangle} from 'pixi.js';
-import {objectTypes} from './objectTypes';
-import {SizeUnitsConverter} from './sizeUnitsConverter';
-import {Border} from './border';
-import {GridStore} from './gridStore';
-import {MapGenerator} from './mapGenerator';
-import {EventManager, InputEvents} from './events';
-import {Vector} from './vector';
-import {Camera} from './camera';
-import {Calendar} from './calendar';
-import {PoolManager} from './unorderedPool';
-import {IntervalTimer, TimestampIntervalTimer} from './timers';
-import {CollisionManager} from './collisions';
-import {LightManager} from "./lighting";
-import {UIManager} from "./ui";
-import {NoiseGenerator} from "./noise";
+import { WebGLRenderer, Assets, Container, Sprite, AnimatedSprite, Graphics, Matrix, Texture, Rectangle } from 'pixi.js';
+import { objectTypes } from './objectTypes';
+import { SizeUnitsConverter } from './sizeUnitsConverter';
+import { Border } from './border';
+import { GridStore } from './gridStore';
+import { MapGenerator } from './mapGenerator';
+import { EventManager, InputEvents } from './events';
+import { Vector } from './vector';
+import { Camera } from './camera';
+import { Calendar } from './calendar';
+import { PoolManager } from './unorderedPool';
+import { IntervalTimer, TimestampIntervalTimer } from './timers';
+import { CollisionManager } from './collisions';
+import { LightManager } from './lighting';
+import { UIManager } from './ui';
+import { NoiseGenerator } from './noise';
 import * as MathUtil from './mathUtil';
-import {TiledParser} from "./tiledParser";
-import {SceneManager} from "./scenes";
-import {AudioManager} from "./audio";
-import * as eventsName from "./eventsName";
-import {hotBarArmorEvent, hotBarBootsEvent, hotBarLeftHandEvent, hotBarRightHandEvent} from "./eventsName";
+import { TiledParser } from './tiledParser';
+import { SceneManager } from './scenes';
+import { AudioManager } from './audio';
+import * as eventsName from './eventsName';
+import { hotBarArmorEvent, hotBarBootsEvent, hotBarLeftHandEvent, hotBarRightHandEvent } from './eventsName';
 
 const slimeStates = Object.freeze({
     idle: 'idle',
@@ -560,7 +560,7 @@ function changeChunk(slime, oldX, oldY, newX, newY, gridStore) {
     const currentChunk = gridStore.getChunkByPixel(oldX, oldY);
     const nextChunk = gridStore.getChunkByPixel(newX, newY);
 
-    if (currentChunk === nextChunk) return;
+    if(currentChunk === nextChunk) return;
 
     currentChunk?.removeObj(slime, objectTypes.slime);
     nextChunk?.addObj(slime, objectTypes.slime);
@@ -1083,9 +1083,9 @@ class Game {
 
         await this.#loadConfig();
         await Promise.all([
-            Assets.load(this.#buildPixiAssetDescriptors(this.config, ["mainScene", "tombScene"])),
-            this.audioManager.loadAllAudioFor(this.config.assets.audio, ["mainScene", "tombScene"]),
-            this.uiManager.loadIcons(this.config.assets.icons, ["mainScene", "tombScene"])
+            Assets.load(this.#buildPixiAssetDescriptors(this.config, ['mainScene', 'tombScene'])),
+            this.audioManager.loadAllAudioFor(this.config.assets.audio, ['mainScene', 'tombScene']),
+            this.uiManager.loadIcons(this.config.assets.icons, ['mainScene', 'tombScene'])
         ]);
         await this.#prepareUI();
         this.#subscribeOnEvents();
@@ -1351,7 +1351,7 @@ const tileLayersComposition = {
         }
         return texture;
     }
-}
+};
 
 
 class MainScene {
@@ -1530,7 +1530,7 @@ class TombScene {
         //Включаем освещение
         this.game.lightManager.enableDungeonLighting();
 
-        this.game.audioManager.play(this.game.config.assets.audio.dungeonAmbient.key)
+        this.game.audioManager.play(this.game.config.assets.audio.dungeonAmbient.key);
     }
 
     update(ticker) {

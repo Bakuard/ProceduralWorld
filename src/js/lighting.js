@@ -1,5 +1,5 @@
-import {Assets, Container, defaultFilterVert, Filter, RenderTexture, Sprite} from 'pixi.js';
-import {dayPhases} from "./calendar";
+import { Assets, Container, defaultFilterVert, Filter, RenderTexture, Sprite } from 'pixi.js';
+import { dayPhases } from './calendar';
 
 export class LightManager {
     constructor(viewportWidth, viewportHeight, resolution, targetContainer, config) {
@@ -107,7 +107,7 @@ export class LightManager {
                     uLocalLightStrength: { value: 0.0, type: 'f32' }
                 },
                 uLightPointTexture: this.lightPointTexture.source
-            },
+            }
         });
         this.disableAmbientLighting();
 

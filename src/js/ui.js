@@ -1,4 +1,4 @@
-import * as eventsName from "./eventsName";
+import * as eventsName from './eventsName';
 
 export class UIManager {
     constructor() {
