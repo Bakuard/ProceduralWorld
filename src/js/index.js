@@ -143,6 +143,13 @@ class Inventory {
         return this.#getItem(index)?.name ?? null;
     }
 
+    hasSpaceFor(itemName) {
+        for(const item of this.#items) {
+            if(!item || (item.name === itemName && item.amount < item.maxStackSize)) return true;
+        }
+        return false;
+    }
+
     getInventoryFullness() {
         let currentFullness = 0;
         for(let item of this.#items) {
@@ -184,10 +191,15 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         const x = MathUtil.clamp(globalBaseX + Math.cos(angle) * dropSpreadMaxRadius, border.pixelLeft, border.pixelRight - 1);
         const y = MathUtil.clamp(globalBaseY + Math.sin(angle) * dropSpreadMaxRadius, border.pixelTop, border.pixelBottom - 1);
 
-        const drop = poolManager.acquire(poolNames.drops, () => ({ sprite: createDropSprite() }));
+        const drop = poolManager.acquire(poolNames.drops, () => ({
+            sprite: createDropSprite(),
+            velocity: new Vector()
+        }));
         drop.type = itemConfig.key;
         drop.x = x;
         drop.y = y;
+        drop.velocity.set(0, 0);
+        drop.isAttracted = false;
         drop.createdAtMs = calendar.getTotalMs();
         drop.animation = config.drop[itemConfig.drop.animationName];
         drop.animationPhase = Math.random() * Math.PI * 2;
@@ -196,23 +208,65 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         sceneGraph.setObjSpritePosition(drop.sprite, x, y, border);
         drop.sprite.setSize(itemConfig.drop.spriteSize);
 
-        gridStore.getChunkByPixel(x, y)?.addObj(drop, drop.type);
+        gridStore.getChunkByPixel(x, y)?.addObj(drop, poolNames.drops);
         sceneGraph.addObjSprite(drop.sprite);
     }
 }
 
-function updateDropAnimation(poolManager, calendar, border, sceneGraph) {
-    const timeInSec = calendar.getTotalMs() / 1000;
+function changeDropChunk(drop, oldX, oldY, newX, newY, gridStore) {
+    const currentChunk = gridStore.getChunkByPixel(oldX, oldY);
+    const nextChunk = gridStore.getChunkByPixel(newX, newY);
+    if(currentChunk === nextChunk) return;
+
+    currentChunk?.removeObj(drop, poolNames.drops);
+    nextChunk?.addObj(drop, poolNames.drops);
+}
+
+function moveDrop(drop, gridStore) {
+    if(drop.velocity.isZero()) return;
+
+    const oldX = drop.x;
+    const oldY = drop.y;
+    drop.x += drop.velocity.x;
+    drop.y += drop.velocity.y;
+    changeDropChunk(drop, oldX, oldY, drop.x, drop.y, gridStore);
+}
+
+function updateAllDrops(game, poolManager, gridStore, player, config, deltaMS) {
+    const maxStep = config.drop.magnetSpeed * (deltaMS / 1000);
 
     poolManager.forEachUsed(poolNames.drops, drop => {
+        const dx = player.x - drop.x;
+        const dy = player.y - drop.y;
+        const dist = Math.hypot(dx, dy);
+
+        drop.isAttracted = dist <= config.drop.magnetRadius && player.hotbar.hands.hasSpaceFor(drop.type);
+        if(!drop.isAttracted) return;
+
+        if(dist > config.drop.pickupRadius) {
+            const step = Math.min(dist, maxStep);
+            drop.velocity.set(dx / dist, dy / dist).scaleBy(step);
+            moveDrop(drop, gridStore);
+        } else {
+            const remaining = player.hotbar.hands.increaseItem(drop.type, config, drop.count);
+            drop.count = remaining;
+            drop.isAttracted = false;
+            drop.velocity.set(0, 0);
+            if(remaining === 0) removeDrop(drop, game, gridStore);
+        }
+    });
+}
+
+function updateAllDropsView(poolManager, calendar, border, sceneGraph) {
+    poolManager.forEachUsed(poolNames.drops, drop => {
         sceneGraph.setObjSpritePosition(drop.sprite, drop.x, drop.y, border);
-        if(drop.animation?.name === 'bob') drop.sprite.y += Math.sin(timeInSec * drop.animation.bobSpeedInRadPerSec + drop.animationPhase) * drop.animation.bobAmplitudeInPixels;
+        if(!drop.isAttracted && drop.animation?.name === 'bob') drop.sprite.y += Math.sin(calendar.getTotalMs() / 1000 * drop.animation.bobSpeedInRadPerSec + drop.animationPhase) * drop.animation.bobAmplitudeInPixels;
     });
 }
 
 function removeDrop(drop, game, gridStore) {
     game.releaseObj(drop);
-    gridStore.getChunkByPixel(drop.x, drop.y)?.removeObj(drop, drop.type);
+    gridStore.getChunkByPixel(drop.x, drop.y)?.removeObj(drop, poolNames.drops);
 }
 
 function removeOldestDrop(game, gridStore, poolManager) {
@@ -1498,6 +1552,7 @@ class MainScene {
         updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
         spawnSlimes(this.game.session.calendar, this.spawnSlimeTimer, this.gridStore, this.game.poolManager, this.game.view.sceneGraph, this.game.collisionManager, this.game.config, ticker.deltaMS);
         updateAllSlimes(this.game, this.game.poolManager, this.gridStore, this.game.collisionManager, this.game.session.player, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updateAllDrops(this.game, this.game.poolManager, this.gridStore, this.game.session.player, this.game.config, ticker.deltaMS);
 
         //Поиск коллизий
         this.game.collisionManager.handleCollisions();
@@ -1516,7 +1571,7 @@ class MainScene {
         updateAllFireballsView(this.game.poolManager, this.game.lightManager, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
         updateAllExplosionsView(this.game.poolManager, ticker);
         updateAllSlimesView(this.game.poolManager, this.gridStore.getBorder(), this.game.view.sceneGraph, ticker);
-        updateDropAnimation(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph);
+        updateAllDropsView(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph);
 
         //Обновляем освещение
         this.game.lightManager.updateAmbientLighting(this.game.session.calendar, this.game.view.renderer);
@@ -1630,13 +1685,14 @@ class TombScene {
 
         updatePlayer(this.game.session.player, this.game, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
         updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updateAllDrops(this.game, this.game.poolManager, this.gridStore, this.game.session.player, this.game.config, ticker.deltaMS);
 
         this.game.collisionManager.handleCollisions();
 
         updatePlayerView(this.game.session.player, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
         updateAllFireballsView(this.game.poolManager, this.game.lightManager, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
         updateAllExplosionsView(this.game.poolManager, ticker);
-        updateDropAnimation(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph);
+        updateAllDropsView(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph);
 
         this.game.lightManager.updateDungeonLighting(this.game.view.renderer);
 
