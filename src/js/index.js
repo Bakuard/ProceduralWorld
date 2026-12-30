@@ -169,7 +169,7 @@ function createDropSprite() {
     return sprite;
 }
 
-function createDrop(globalBaseX, globalBaseY, dropSpreadMinRadius, dropSpreadMaxRadius, itemKey, count, game, gridStore, calendar, poolManager, collisionManager, sceneGraph, config) {
+function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, count, game, gridStore, calendar, poolManager, collisionManager, sceneGraph, config) {
     const itemConfig = config.items[itemKey];
     if(!itemConfig) throw new Error(`Unknown item key '${itemKey}'`);
 
@@ -182,9 +182,8 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMinRadius, dropSpreadMax
         count -= addedDrops;
 
         const angle = Math.random() * Math.PI * 2;
-        const radius = dropSpreadMinRadius + Math.random() * (dropSpreadMaxRadius - dropSpreadMinRadius);
-        const x = MathUtil.clamp(globalBaseX + Math.cos(angle) * radius, border.pixelLeft, border.pixelRight - 1);
-        const y = MathUtil.clamp(globalBaseY + Math.sin(angle) * radius, border.pixelTop, border.pixelBottom - 1);
+        const x = MathUtil.clamp(globalBaseX + Math.cos(angle) * dropSpreadMaxRadius, border.pixelLeft, border.pixelRight - 1);
+        const y = MathUtil.clamp(globalBaseY + Math.sin(angle) * dropSpreadMaxRadius, border.pixelTop, border.pixelBottom - 1);
 
         const drop = poolManager.acquire(poolNames.drops, () => {
             const newDrop = { sprite: createDropSprite() };
@@ -254,6 +253,7 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
         type: objectTypes.player,
         x: globalPixelX,
         y: globalPixelY,
+        facingX: 1,
         speed: config.player.speed,
         fireTimer: TimestampIntervalTimer.ofMillis(config.player.fireRateInMillis),
         velocity: new Vector(),
@@ -266,7 +266,7 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
         }
     };
     player.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, config.player.bodyWidth, config.player.bodyHeight, 0.5, 1, player);
-    player.hotbar.hands.increaseItem(config.items.fireballWand.key, config);
+    player.hotbar.hands.increaseItem(config.items.fireballWand.key, config, 2);
 
     eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap,
         eventsName.hotBarLeftHandClickEvent, eventsName.hotBarRightHandClickEvent, eventsName.hotBarArmorClickEvent, eventsName.hotBarBootsClickEvent,
@@ -298,7 +298,7 @@ function updatePlayerView(player, border, sceneGraph, config, ticker) {
     if(player.velocity.isZero()) setAnimation(player, config.assets.img.player.key, 'idle');
     else if(!player.velocity.isZero()) setAnimation(player, config.assets.img.player.key, 'run');
 
-    if(player.velocity.x !== 0) player.sprite.scale.set(player.velocity.x >= 0 ? 1 : -1, 1);
+    player.sprite.scale.set(player.facingX, 1);
 
     player.sprite.update(ticker);
 }
@@ -306,6 +306,7 @@ function updatePlayerView(player, border, sceneGraph, config, ticker) {
 function calculatePlayerVelocity(player, eventManager, deltaMS) {
     player.velocity.x = eventManager.hasEvent('Player', InputEvents.KeyD) - eventManager.hasEvent('Player', InputEvents.KeyA);
     player.velocity.y = eventManager.hasEvent('Player', InputEvents.KeyS) - eventManager.hasEvent('Player', InputEvents.KeyW);
+    if(player.velocity.x !== 0) player.facingX = player.velocity.x > 0 ? 1 : -1;
     if(player.velocity.y !== 0 && player.velocity.x !== 0) {
         player.velocity.x *= 0.707106; //sin 45 degree
         player.velocity.y *= 0.707106; //cos 45 degree
@@ -408,16 +409,23 @@ function updatePlayerMoveSounds(player, gridStore, audioManager, config) {
     if(audioKey) player.stepSound = audioManager.play(audioKey);
 }
 
-function listenHotbarEvents(player, eventManager) {
+function listenHotbarEvents(player, game, eventManager, gridStore, calendar, poolManager, collisionManager, sceneGraph, config) {
     const clickEvent = eventManager.pullEvent('Player', eventsName.hotBarLeftHandClickEvent) ?? eventManager.pullEvent('Player', eventsName.hotBarRightHandClickEvent);
     if(clickEvent && player.hotbar.hands.isItemActivated(clickEvent.index)) player.hotbar.hands.toggleItemActive(clickEvent.index);
 
     const dropToSlotEvent = eventManager.pullEvent('Player', eventsName.hotBarDropItemToSlotEvent);
     if(dropToSlotEvent && dropToSlotEvent.fromGroup === 'hands' && dropToSlotEvent.toGroup === 'hands') player.hotbar.hands.switchItems(dropToSlotEvent.fromIndex, dropToSlotEvent.toIndex);
+
+    const dropToWorldEvent = eventManager.pullEvent('Player', eventsName.hotBarDropItemToWorldEvent);
+    if(dropToWorldEvent && dropToWorldEvent.fromGroup === 'hands') {
+        const thrownItem = player.hotbar.hands.throwStack(dropToWorldEvent.fromIndex);
+        const x = player.x + 75 * player.facingX;
+        if(thrownItem) createDrop(x, player.y, config.drop.dropSpreadMaxRadius, thrownItem.name, thrownItem.amount, game, gridStore, calendar, poolManager, collisionManager, sceneGraph, config);
+    }
 }
 
-function updatePlayer(player, eventManager, gridStore, collisionManager, calendar, camera, poolManager, sceneGraph, lightManager, audioManager, config, deltaMS) {
-    listenHotbarEvents(player, eventManager);
+function updatePlayer(player, game, eventManager, gridStore, collisionManager, calendar, camera, poolManager, sceneGraph, lightManager, audioManager, config, deltaMS) {
+    listenHotbarEvents(player, game, eventManager, gridStore, calendar, poolManager, collisionManager, sceneGraph, config);
     calculatePlayerVelocity(player, eventManager, deltaMS);
     adjustPlayerVelocityByTiles(player, gridStore, collisionManager);
     applyPlayerMovement(player, collisionManager, config, deltaMS);
@@ -1368,6 +1376,7 @@ class Game {
 
         this.uiManager.onHotbarSlotClick(event => this.eventManager.pushEvent(event.eventName, event));
         this.uiManager.onHotbarSlotDropToSlot(event => this.eventManager.pushEvent(event.eventName, event));
+        this.uiManager.onHotbarSlotDropToWorld(event => this.eventManager.pushEvent(event.eventName, event));
     }
 }
 
@@ -1493,7 +1502,7 @@ class MainScene {
 
         //Обновляем модель
         this.game.session.calendar.addMs(ticker.deltaMS);
-        updatePlayer(this.game.session.player, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updatePlayer(this.game.session.player, this.game, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
         updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
         spawnSlimes(this.game.session.calendar, this.spawnSlimeTimer, this.gridStore, this.game.poolManager, this.game.view.sceneGraph, this.game.collisionManager, this.game.config, ticker.deltaMS);
         updateAllSlimes(this.game, this.game.poolManager, this.gridStore, this.game.collisionManager, this.game.session.player, this.game.audioManager, this.game.config, ticker.deltaMS);
@@ -1627,7 +1636,7 @@ class TombScene {
 
         this.game.session.calendar.addMs(ticker.deltaMS);
 
-        updatePlayer(this.game.session.player, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
+        updatePlayer(this.game.session.player, this.game, this.game.eventManager, this.gridStore, this.game.collisionManager, this.game.session.calendar, this.game.camera, this.game.poolManager, this.game.view.sceneGraph, this.game.lightManager, this.game.audioManager, this.game.config, ticker.deltaMS);
         updateAllFireballs(this.game, this.game.poolManager, this.gridStore, this.game.view.sceneGraph, this.game.lightManager, this.game.collisionManager, this.game.audioManager, this.game.config, ticker.deltaMS);
 
         this.game.collisionManager.handleCollisions();

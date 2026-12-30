@@ -221,7 +221,7 @@ export class UIManager {
 
             const elementUnderPointer = document.elementFromPoint(event.clientX, event.clientY);
             const targetSlot = elementUnderPointer?.closest('.hotbar-slot');
-            const canvasContainer =  elementUnderPointer?.closest('#game-canvas-container');
+            const canvasContainer = elementUnderPointer?.closest('#game-canvas-container');
             const fromIndex = Number(this.dragAndDrop.startSlot.dataset.index ?? 0);
             const fromGroup = this.dragAndDrop.startSlot.dataset.group;
             if(targetSlot && targetSlot !== this.dragAndDrop.startSlot && this.dragAndDrop.isDragging) {
@@ -230,7 +230,7 @@ export class UIManager {
                 this.dropToSlotCallback?.({ eventName: eventsName.hotBarDropItemToSlotEvent, fromGroup, fromIndex, toGroup, toIndex });
             } else if(!targetSlot && canvasContainer && this.dragAndDrop.isDragging) {
                 const rect = canvasContainer.getBoundingClientRect();
-                this.dropToWorldCallback?.({ eventName: eventsName.hotBarDropItemToSlotEvent, fromGroup, fromIndex, viewportX: event.clientX - rect.left, viewportY: event.clientY - rect.top });
+                this.dropToWorldCallback?.({ eventName: eventsName.hotBarDropItemToWorldEvent, fromGroup, fromIndex, viewportX: event.clientX - rect.left, viewportY: event.clientY - rect.top });
             }
 
             this.#resetDragAndDrop();
