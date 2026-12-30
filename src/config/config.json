@@ -305,8 +305,7 @@
       "drop": {
         "animationName": "defaultAnimation",
         "imgKey": "fireballWand",
-        "spriteSize": 40,
-        "bodySize": 40
+        "spriteSize": 40
       }
     }
   },
@@ -317,7 +316,11 @@
       "bobAmplitudeInPixels": 5,
       "bobSpeedInRadPerSec": 3.5
     },
-    "dropSpreadMaxRadius": 20
+    "dropSpreadMaxRadius": 20,
+    "dropDistanceToPlayer": 75,
+    "magnetRadius": 50,
+    "pickupRadius": 20,
+    "magnetSpeed": 250
   },
   "fireball": {
     "zIndexOffset": 40,

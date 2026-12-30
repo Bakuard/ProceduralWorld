@@ -124,8 +124,7 @@ class Inventory {
     }
 
     hasActiveItem(itemName) {
-        const item = this.#items.find(item => item && item.name === itemName);
-        return item?.active ?? false;
+        return this.#items.some(item => item && item.name === itemName && item.active);
     }
 
     isItemActive(index) {
@@ -169,7 +168,7 @@ function createDropSprite() {
     return sprite;
 }
 
-function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, count, game, gridStore, calendar, poolManager, collisionManager, sceneGraph, config) {
+function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, count, game, gridStore, calendar, poolManager, sceneGraph, config) {
     const itemConfig = config.items[itemKey];
     if(!itemConfig) throw new Error(`Unknown item key '${itemKey}'`);
 
@@ -185,11 +184,7 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         const x = MathUtil.clamp(globalBaseX + Math.cos(angle) * dropSpreadMaxRadius, border.pixelLeft, border.pixelRight - 1);
         const y = MathUtil.clamp(globalBaseY + Math.sin(angle) * dropSpreadMaxRadius, border.pixelTop, border.pixelBottom - 1);
 
-        const drop = poolManager.acquire(poolNames.drops, () => {
-            const newDrop = { sprite: createDropSprite() };
-            newDrop.body = collisionManager.createRectCollider(x, y, itemConfig.drop.bodySize, itemConfig.drop.bodySize, 0.5, 1, newDrop);
-            return newDrop;
-        });
+        const drop = poolManager.acquire(poolNames.drops, () => ({ sprite: createDropSprite() }));
         drop.type = itemConfig.key;
         drop.x = x;
         drop.y = y;
@@ -197,15 +192,12 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         drop.animation = config.drop[itemConfig.drop.animationName];
         drop.animationPhase = Math.random() * Math.PI * 2;
         drop.count = addedDrops;
-        collisionManager.setPosition(drop.body, x, y);
-        collisionManager.setSize(drop.body, itemConfig.drop.bodySize, itemConfig.drop.bodySize);
         drop.sprite.texture = Assets.get(itemConfig.drop.imgKey);
         sceneGraph.setObjSpritePosition(drop.sprite, x, y, border);
         drop.sprite.setSize(itemConfig.drop.spriteSize);
 
         gridStore.getChunkByPixel(x, y)?.addObj(drop, drop.type);
         sceneGraph.addObjSprite(drop.sprite);
-        collisionManager.registerBody(drop.body, physicsGroups.drop);
     }
 }
 
@@ -419,8 +411,8 @@ function listenHotbarEvents(player, game, eventManager, gridStore, calendar, poo
     const dropToWorldEvent = eventManager.pullEvent('Player', eventsName.hotBarDropItemToWorldEvent);
     if(dropToWorldEvent && dropToWorldEvent.fromGroup === 'hands') {
         const thrownItem = player.hotbar.hands.throwStack(dropToWorldEvent.fromIndex);
-        const x = player.x + 75 * player.facingX;
-        if(thrownItem) createDrop(x, player.y, config.drop.dropSpreadMaxRadius, thrownItem.name, thrownItem.amount, game, gridStore, calendar, poolManager, collisionManager, sceneGraph, config);
+        const x = player.x + config.drop.dropDistanceToPlayer * player.facingX;
+        if(thrownItem) createDrop(x, player.y, config.drop.dropSpreadMaxRadius, thrownItem.name, thrownItem.amount, game, gridStore, calendar, poolManager, sceneGraph, config);
     }
 }
 
