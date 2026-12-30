@@ -300,11 +300,25 @@
     "fireballWand": {
       "key": "fireballWand",
       "iconKey": "fireballWand",
-      "imgKey": "fireballWand",
-      "spriteSize": 100,
-      "bodySize": 100,
       "maxStackSize": 1,
-      "activated": true
+      "activated": true,
+      "drop": {
+        "animationName": "defaultAnimation",
+        "imgKey": "fireballWand",
+        "spriteSize": 100,
+        "bodySize": 100
+      }
+    }
+  },
+  "drop": {
+    "maxCount": 400,
+    "defaultAnimation": {
+      "name": "bob",
+      "bobAmplitudeInPixels": 5,
+      "bobSpeedInRadPerSec": 3.5
+    },
+    "spread": {
+      "playerThrow": { "minRadius": 70, "maxRadius": 120 }
     }
   },
   "fireball": {

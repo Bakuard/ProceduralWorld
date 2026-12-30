@@ -1,0 +1,1 @@
+- Before making any code changes, check for ambiguities or missing information. If anything needs clarification, ask clarifying questions and wait for answers before proceeding.

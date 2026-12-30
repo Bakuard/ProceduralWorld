@@ -22,6 +22,10 @@ export class PoolManager {
         this.#allPools[poolName]?.forEachUsed(callback);
     }
 
+    getCountUsedItems(poolName) {
+        return this.#allPools[poolName]?.getCountUsedItems() ?? 0;
+    }
+
     copyUsedItemsTo(poolNameOrNames, targetArray) {
         if(Array.isArray(poolNameOrNames)) {
             for(const poolName of poolNameOrNames) this.#allPools[poolName]?.copyUsedItemsTo(targetArray);
