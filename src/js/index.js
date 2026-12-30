@@ -19,10 +19,6 @@ import { TiledParser } from './tiledParser';
 import { SceneManager } from './scenes';
 import { AudioManager } from './audio';
 import * as eventsName from './eventsName';
-import {
-    hotBarArmorClickEvent, hotBarBootsClickEvent,
-    hotBarDropItemToSlotEvent, hotBarDropItemToWorldEvent, hotBarLeftHandClickEvent, hotBarRightHandClickEvent
-} from './eventsName';
 
 const slimeStates = Object.freeze({
     idle: 'idle',
@@ -42,7 +38,13 @@ const physicsGroups = Object.freeze({
 });
 
 const poolNames = Object.freeze({
-    drops: 'drops'
+    drops: 'drops',
+    explosions: 'explosions',
+    fireballs: 'fireballs',
+    slimes: 'slimes',
+    trees: 'trees',
+    tombs: 'tombs',
+    tombExits: 'tombExits'
 });
 
 
@@ -181,7 +183,7 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMinRadius, dropSpreadMax
             const newDrop = {
                 type: dropConfig.key,
                 sprite: createDropSprite()
-            }
+            };
             newDrop.body = collisionManager.createRectCollider(x, y, dropConfig.bodySize, dropConfig.bodySize, 0.5, 1, newDrop);
             return newDrop;
         });
@@ -419,7 +421,7 @@ function createExplosionSprite(config) {
 }
 
 function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, sceneGraph, lightManager, audioManager, config) {
-    const explosion = poolManager.acquire(objectTypes.explosion, () => (
+    const explosion = poolManager.acquire(poolNames.explosions, () => (
         {
             type: objectTypes.explosion,
             sprite: createExplosionSprite(config),
@@ -438,7 +440,7 @@ function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, 
 }
 
 function updateAllExplosionsView(poolManager, ticker) {
-    poolManager.forEachUsed(objectTypes.explosion, explosion => explosion.sprite.update(ticker));
+    poolManager.forEachUsed(poolNames.explosions, explosion => explosion.sprite.update(ticker));
 }
 
 
@@ -450,7 +452,7 @@ function createFireballSprite(config) {
 }
 
 function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPixelY, lifeTimeInMillis, speed, damage, owner, poolManager, sceneGraph, lightManager, collisionManager, config) {
-    let fireball = poolManager.acquire(objectTypes.fireball, () => {
+    let fireball = poolManager.acquire(poolNames.fireballs, () => {
         const newFireball = {
             type: objectTypes.fireball,
             velocity: new Vector(),
@@ -476,7 +478,7 @@ function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPi
 }
 
 function updateAllFireballsView(poolManager, lightManager, border, sceneGraph, config, ticker) {
-    poolManager.forEachUsed(objectTypes.fireball, fireball => {
+    poolManager.forEachUsed(poolNames.fireballs, fireball => {
         sceneGraph.setObjSpritePosition(fireball.sprite, fireball.x, fireball.y, border, config.fireball.zIndexOffset);
         lightManager.setLightPointPosition(fireball.lightPoint, fireball.x, fireball.y, border);
         fireball.sprite.rotation = fireball.velocity.getAngleInRadian();
@@ -504,7 +506,7 @@ function applyFireballMovement(fireball, collisionManager) {
 }
 
 function updateAllFireballs(game, poolManager, gridStore, sceneGraph, lightManager, collisionManager, audioManager, config, deltaMS) {
-    poolManager.forEachUsed(objectTypes.fireball, fireball => {
+    poolManager.forEachUsed(poolNames.fireballs, fireball => {
         calculateFireballVelocity(fireball, deltaMS);
         adjustFireballVelocityByTiles(fireball, gridStore);
 
@@ -546,7 +548,7 @@ function createSlimeSprite(config) {
 }
 
 function createSlime(globalPixelX, globalPixelY, chunk, poolManager, sceneGraph, collisionManager, config) {
-    const slime = poolManager.acquire(objectTypes.slime, () => {
+    const slime = poolManager.acquire(poolNames.slimes, () => {
         const result = {
             type: objectTypes.slime,
             speed: config.slime.speed,
@@ -601,7 +603,7 @@ function spawnSlimes(calendar, spawnSlimeTimer, gridStore, poolManager, sceneGra
 }
 
 function updateAllSlimesView(poolManager, border, sceneGraph, ticker) {
-    poolManager.forEachUsed(objectTypes.slime, slime => {
+    poolManager.forEachUsed(poolNames.slimes, slime => {
         sceneGraph.setObjSpritePosition(slime.sprite, slime.x, slime.y, border);
         slime.sprite.update(ticker);
     });
@@ -650,7 +652,7 @@ function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
 }
 
 function updateAllSlimes(game, poolManager, gridStore, collisionManager, player, audioManager, config, deltaMS) {
-    poolManager.forEachUsed(objectTypes.slime, slime => {
+    poolManager.forEachUsed(poolNames.slimes, slime => {
         if(slime.currentHealth <= 0 || !gridStore.getBorder().isPixelInBorder(slime.x, slime.y)) {
             removeSlime(slime, game, gridStore);
             return;
@@ -753,8 +755,8 @@ function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
 }
 
 
-function createTile(globalTileX, globalTileY, tileType, layerName, texture, chunk, poolManager, sizeUnitsConverter, sceneGraph) {
-    const tile = poolManager.acquire(tileType, () => ({
+function createTile(globalTileX, globalTileY, tileType, poolName, layerName, texture, chunk, poolManager, sizeUnitsConverter, sceneGraph) {
+    const tile = poolManager.acquire(poolName, () => ({
         type: tileType,
         sprite: new Sprite()
     }));
@@ -776,7 +778,7 @@ function createTreeSprite(treeMeta) {
 }
 
 function createTree(treeMeta, chunk, poolManager, border, sceneGraph) {
-    const tree = poolManager.acquire(treeMeta.treeType, () => ({
+    const tree = poolManager.acquire(poolNames.trees, () => ({
         type: treeMeta.treeType,
         sprite: createTreeSprite(treeMeta)
     }));
@@ -795,7 +797,7 @@ function createDungeonEntranceSprite(dungeonEntranceMeta) {
 }
 
 function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, sceneGraph, collisionManager, config) {
-    const dungeonEntrance = poolManager.acquire(objectTypes.tomb, () => {
+    const dungeonEntrance = poolManager.acquire(poolNames.tombs, () => {
         const result = {
             type: dungeonEntranceMeta.dungeonType,
             sprite: createDungeonEntranceSprite(dungeonEntranceMeta)
@@ -830,7 +832,7 @@ function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConv
 
         const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
 
-        for(const tile of tiles) createTile(tile.globalTileX, tile.globalTileY, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter, sceneGraph);
+        for(const tile of tiles) createTile(tile.globalTileX, tile.globalTileY, tile.tileType, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter, sceneGraph);
         for(const treeMeta of trees) createTree(treeMeta, chunk, poolManager, border, sceneGraph);
         if(dungeonEntrance && dungeonEntrance.dungeonType === objectTypes.tomb) createDungeonEntrance(dungeonEntrance, chunk, poolManager, border, sceneGraph, collisionManager, config);
 
@@ -847,7 +849,7 @@ function recenterWorldOnPixel(pixelX, pixelY, game, gridStore, lightManager, col
         sceneGraph.setPositionOfTileChunkContainer(chunk.tileSpritesContainer, chunk.chunkX, chunk.chunkY, result.newBorder);
         chunk.forEachObj((obj, objType) => sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder));
     }
-    poolManager.forEachUsed(objectTypes.explosion, obj => {
+    poolManager.forEachUsed(poolNames.explosions, obj => {
         sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder);
         lightManager.setLightPointPosition(obj.lightPoint, obj.x, obj.y, result.newBorder);
     });
@@ -920,27 +922,27 @@ function repaintMinimap(minimap, poolManager, border, sizeUnitsConverter) {
 
     minimap.staticObjects.clear();
 
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.sandTile, 0xFFFF00);
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.seaTile, 0x000080);
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.grassTile, 0x41980A);
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.rockFloorTile, 0x4C3732);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.sandTiles, 0xFFFF00);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.seaTiles, 0x000080);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.grassTiles, 0x41980A);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.rockFloorTiles, 0x4C3732);
 
     drawObjectsOnMinimap(
         minimap, poolManager, border,
-        objectTypes.littleOak,
-        objectTypes.heightOak,
-        objectTypes.bigOak,
-        objectTypes.deadLittleOak,
-        objectTypes.deadHeightOak,
-        objectTypes.deadBigOak,
-        objectTypes.tomb
+        poolNames.littleOaks,
+        poolNames.heightOaks,
+        poolNames.bigOaks,
+        poolNames.deadLittleOaks,
+        poolNames.deadHeightOaks,
+        poolNames.deadBigOaks,
+        poolNames.tombs
     );
 
     minimap.container.setSize(minimap.sizeInPixel, minimap.sizeInPixel);
 }
 
-function drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, tileType, color) {
-    poolManager.forEachUsed(tileType, tile => {
+function drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolName, color) {
+    poolManager.forEachUsed(poolName, tile => {
         const viewX = border.localPixelXFromGlobalPixelX(tile.x);
         const viewY = border.localPixelYFromGlobalPixelY(tile.y);
         minimap.staticObjects.rect(viewX, viewY, sizeUnitsConverter.tileWidth, sizeUnitsConverter.tileHeight);
@@ -948,9 +950,9 @@ function drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, ti
     minimap.staticObjects.fill(color);
 }
 
-function drawObjectsOnMinimap(minimap, poolManager, border, ...objTypes) {
+function drawObjectsOnMinimap(minimap, poolManager, border, ...objPoolNames) {
     const allObjects = [];
-    poolManager.copyUsedItemsTo(objTypes, allObjects);
+    poolManager.copyUsedItemsTo(objPoolNames, allObjects);
     allObjects.sort((a, b) => a.y - b.y);
 
     const matrixByObjType = {};
@@ -1516,8 +1518,8 @@ class MainScene {
 
     stop() {
         removeChunksWithAllObjs(this.gridStore.chunks, this.game, this.game.poolManager);
-        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => this.game.releaseObj(fireball));
-        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => this.game.releaseObj(explosion));
+        this.game.poolManager.forEachUsed(poolNames.fireballs, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(poolNames.explosions, explosion => this.game.releaseObj(explosion));
         destroyMinimap(this.minimap, this.game.eventManager);
 
         this.game.lightManager.disableAmbientLighting();
@@ -1565,7 +1567,7 @@ class TombScene {
         ];
         tileLayersComposition.createTileLayers(layersMeta, this.gridStore, this.game.view.sceneGraph,
             (globalTileX, globalTileY, chunk, layerMeta, texture) => {
-            createTile(globalTileX, globalTileY, layerMeta.tileType, layerMeta.layerName, texture, chunk, this.game.poolManager, this.sizeUnitsConverter, this.game.view.sceneGraph);
+            createTile(globalTileX, globalTileY, layerMeta.tileType, layerMeta.tileType, layerMeta.layerName, texture, chunk, this.game.poolManager, this.sizeUnitsConverter, this.game.view.sceneGraph);
         });
 
         const { mapWidthInPixel, mapHeightInPixel, scaleX, scaleY } = this.#calcMapMetrics(floorLayer);
@@ -1626,8 +1628,8 @@ class TombScene {
 
     stop() {
         removeChunksWithAllObjs(this.gridStore.chunks, this.game, this.game.poolManager);
-        this.game.poolManager.forEachUsed(objectTypes.fireball, fireball => this.game.releaseObj(fireball));
-        this.game.poolManager.forEachUsed(objectTypes.explosion, explosion => this.game.releaseObj(explosion));
+        this.game.poolManager.forEachUsed(poolNames.fireballs, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(poolNames.explosions, explosion => this.game.releaseObj(explosion));
 
         this.game.lightManager.disableDungeonLighting();
         this.game.collisionManager.unregisterAllBodies();
@@ -1656,7 +1658,7 @@ class TombScene {
     }
 
     #createTombExit(globalPixelX, globalPixelY, width, height, poolManager, collisionManager) {
-        const tombExit = poolManager.acquire(objectTypes.tombExit, () => {
+        const tombExit = poolManager.acquire(poolNames.tombExits, () => {
             const exitObj = { type: objectTypes.tombExit };
             exitObj.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, width, height, 0, 0, exitObj);
             return exitObj;
