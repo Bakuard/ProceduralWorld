@@ -37,24 +37,13 @@ const tileLayers = Object.freeze({
     wallDecor: 'wallDecor'
 });
 
+const physicsGroups = Object.freeze({
+    drop: 'drop'
+});
 
-function handleFireballAndSlimeCollision(fireball, slime, game, poolManager, gridStore, sceneGraph, lightManager, audioManager, config) {
-    game.releaseObj(fireball);
-    createExplosion(fireball.x, fireball.y, game, poolManager, gridStore.getBorder(), sceneGraph, lightManager, audioManager, config);
-
-    if(fireball.owner) {
-        slime.currentHealth -= fireball.damage;
-
-        const currentChunk = gridStore.getChunkByPixel(slime.x, slime.y);
-        gridStore.forEachChunkInChunkRadius(currentChunk.chunkX, currentChunk.chunkY, 1, chunk => {
-            chunk.forEachObjWithType(objectTypes.slime, slimeInChunk => {
-                slimeInChunk.aim = fireball.owner;
-                if(slimeInChunk.state === slimeStates.idle || slimeInChunk.state === slimeStates.roam) slimeInChunk.state = slimeStates.chase;
-                setAnimation(slimeInChunk, config.assets.img.slime.key, 'slime_run');
-            });
-        });
-    }
-}
+const poolNames = Object.freeze({
+    drops: 'drops'
+});
 
 
 class Inventory {
@@ -170,6 +159,57 @@ class Inventory {
         if(!Number.isInteger(index) || index < 0 || index >= this.#maxSize) throw new Error(`index must be integer >= 0 and < inventory.maxSize. index=${index}`);
         return this.#items[index];
     }
+}
+
+function createDropSprite() {
+    const sprite = new Sprite();
+    sprite.anchor.set(0.5, 1);
+    return sprite;
+}
+
+function createDrop(globalBaseX, globalBaseY, dropSpreadMinRadius, dropSpreadMaxRadius, count, poolManager, collisionManager, border, sceneGraph, dropConfig) {
+    while(count > 0) {
+        const addedDrops = Math.min(dropConfig.maxStackSize, count);
+        count -= addedDrops;
+
+        const angle = Math.random() * Math.PI * 2;
+        const radius = dropSpreadMinRadius + Math.random() * (dropSpreadMaxRadius - dropSpreadMinRadius);
+        const x = MathUtil.clamp(globalBaseX + Math.cos(angle) * radius, border.pixelLeft, border.pixelRight - 1);
+        const y = MathUtil.clamp(globalBaseY + Math.sin(angle) * radius, border.pixelTop, border.pixelBottom - 1);
+
+        const drop = poolManager.acquire(poolNames.drops, () => {
+            const newDrop = {
+                type: dropConfig.key,
+                sprite: createDropSprite()
+            }
+            newDrop.body = collisionManager.createRectCollider(x, y, dropConfig.bodySize, dropConfig.bodySize, 0.5, 1, newDrop);
+            return newDrop;
+        });
+        drop.type = dropConfig.key;
+        drop.x = x;
+        drop.y = y;
+        drop.count = addedDrops;
+        collisionManager.setPosition(drop.body, x, y);
+        collisionManager.setSize(drop.body, dropConfig.bodySize, dropConfig.bodySize);
+        drop.sprite.texture = Assets.get(dropConfig.imgKey);
+        sceneGraph.setObjSpritePosition(drop.sprite, x, y, border);
+        drop.sprite.setSize(dropConfig.spriteSize);
+
+        sceneGraph.addObjSprite(drop.sprite);
+        collisionManager.registerBody(drop.body, physicsGroups.drop);
+    }
+}
+
+function updateDropPosition(deltaMs) {
+
+}
+
+function updateDropAnimation() {
+
+}
+
+function removeDrop(drop) {
+
 }
 
 
@@ -479,6 +519,25 @@ function updateAllFireballs(game, poolManager, gridStore, sceneGraph, lightManag
 }
 
 
+function handleFireballAndSlimeCollision(fireball, slime, game, poolManager, gridStore, sceneGraph, lightManager, audioManager, config) {
+    game.releaseObj(fireball);
+    createExplosion(fireball.x, fireball.y, game, poolManager, gridStore.getBorder(), sceneGraph, lightManager, audioManager, config);
+
+    if(fireball.owner) {
+        slime.currentHealth -= fireball.damage;
+
+        const currentChunk = gridStore.getChunkByPixel(slime.x, slime.y);
+        gridStore.forEachChunkInChunkRadius(currentChunk.chunkX, currentChunk.chunkY, 1, chunk => {
+            chunk.forEachObjWithType(objectTypes.slime, slimeInChunk => {
+                slimeInChunk.aim = fireball.owner;
+                if(slimeInChunk.state === slimeStates.idle || slimeInChunk.state === slimeStates.roam) slimeInChunk.state = slimeStates.chase;
+                setAnimation(slimeInChunk, config.assets.img.slime.key, 'slime_run');
+            });
+        });
+    }
+}
+
+
 function createSlimeSprite(config) {
     const slimeSprite = new AnimatedSprite(Assets.get(config.assets.img.slime.key).animations['slime_idle'], false);
     slimeSprite.anchor.set(0.5, 1);
@@ -759,7 +818,7 @@ function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, 
 function removeChunksWithAllObjs(removedChunks, game, poolManager) {
     for(let chunk of removedChunks) {
         game.view.sceneGraph.destroyTileChunkContainer(chunk.tileSpritesContainer);
-        chunk.forEachTile((globalTileX, globalTileY, localTileXInChunk, localTileYInChunk, layerName, tile) => poolManager.release(tile.type, tile));
+        chunk.forEachTile((globalTileX, globalTileY, localTileXInChunk, localTileYInChunk, layerName, tile) => poolManager.release(tile));
         chunk.forEachObj((obj, objType) => game.releaseObj(obj));
     }
 }
@@ -1199,7 +1258,7 @@ class Game {
         obj.sprite?.stop?.();
         this.lightManager.unregisterLightPointSprite(obj.lightPoint);
         this.collisionManager.unregisterBody(obj.body);
-        this.poolManager.release(obj.type, obj);
+        this.poolManager.release(obj);
     }
 
 

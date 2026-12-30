@@ -301,6 +301,8 @@
       "key": "fireballWand",
       "iconKey": "fireballWand",
       "imgKey": "fireballWand",
+      "spriteSize": 100,
+      "bodySize": 100,
       "maxStackSize": 1,
       "activated": true
     }
