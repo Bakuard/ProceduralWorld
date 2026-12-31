@@ -994,19 +994,14 @@ function repaintMinimap(minimap, poolManager, border, sizeUnitsConverter) {
 
     minimap.staticObjects.clear();
 
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.sandTiles, 0xFFFF00);
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.seaTiles, 0x000080);
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.grassTiles, 0x41980A);
-    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, poolNames.rockFloorTiles, 0x4C3732);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.sandTile, 0xFFFF00);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.seaTile, 0x000080);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.grassTile, 0x41980A);
+    drawTilesOnMinimap(minimap, poolManager, border, sizeUnitsConverter, objectTypes.rockFloorTile, 0x4C3732);
 
     drawObjectsOnMinimap(
         minimap, poolManager, border,
-        poolNames.littleOaks,
-        poolNames.heightOaks,
-        poolNames.bigOaks,
-        poolNames.deadLittleOaks,
-        poolNames.deadHeightOaks,
-        poolNames.deadBigOaks,
+        poolNames.trees,
         poolNames.tombs
     );
 

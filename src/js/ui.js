@@ -24,7 +24,7 @@ export class UIManager {
 
         this.mainMenu = document.querySelector('#main-menu');
 
-        this.#prepareDragAndDrop();
+        this.#subscribeOnAllDragAndDropEvents();
     }
 
     async loadIcons(iconsConfig, bundles) {
@@ -187,13 +187,37 @@ export class UIManager {
 
 
     #updateItemSelection(slotContainer, itemName, isActive) {
-        const img = slotContainer.querySelector('img');
+        const decor = slotContainer.querySelector('.hotbar-slot-decor');
+        const img = decor.querySelector('img');
         if(itemName) img.src = this.icons[itemName].src;
-        img.classList.toggle('hidden', itemName == null);
+        decor.classList.toggle('hidden', itemName == null);
         slotContainer.classList.toggle('activated-item', isActive);
     }
 
-    #prepareDragAndDrop() {
+
+    #subscribeOnAllDragAndDropEvents() {
+        window.addEventListener('pointercancel', event => this.#resetDragAndDrop());
+        window.addEventListener('blur', () => this.#resetDragAndDrop());
+        this.#subscribeOnStartDragAndDropEvent(this.hotbarLeftHand);
+        this.#subscribeOnStartDragAndDropEvent(this.hotbarRightHand);
+        this.#subscribeOnStartDragAndDropEvent(this.hotbarArmor);
+        this.#subscribeOnStartDragAndDropEvent(this.hotbarBoots);
+        this.#subscribeOnMoveDragAndDropEvent();
+        this.#subscribeOnFinishDragAndDropEvent();
+    }
+
+    #subscribeOnStartDragAndDropEvent(slotContainer) {
+        slotContainer.addEventListener('pointerdown', event => {
+            if(event.button !== 0) return;
+
+            const decor = slotContainer.querySelector('.hotbar-slot-decor');
+            if(decor.classList.contains('hidden')) return;
+
+            this.dragAndDrop = { startPoint: { x: event.clientX, y: event.clientY }, startSlot: slotContainer, isDragging: false, decor };
+        });
+    }
+
+    #subscribeOnMoveDragAndDropEvent() {
         window.addEventListener('pointermove', event => {
             if(!this.dragAndDrop) return;
 
@@ -202,20 +226,26 @@ export class UIManager {
             const isDragging = Math.abs(deltaX) >= 6 || Math.abs(deltaY) >= 6;
             if(!this.dragAndDrop.isDragging && isDragging) {
                 this.dragAndDrop.isDragging = true;
-                this.dragAndDrop.img.classList.add('dragged-hotbar-slot');
+                this.dragAndDrop.decor.classList.add('dragged-hotbar-slot');
             }
 
             if(this.dragAndDrop.isDragging) {
-                this.dragAndDrop.img.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
+                this.dragAndDrop.decor.style.transform = `translate3d(${deltaX}px, ${deltaY}px, 0)`;
 
-                const nextHoveredSlot = document.elementFromPoint(event.clientX, event.clientY)?.closest('.hotbar-slot');
-                if(this.dragAndDrop.hoveredSlot !== nextHoveredSlot) {
+                const elementUnderPointer = document.elementFromPoint(event.clientX, event.clientY);
+                const targetSlot = elementUnderPointer?.closest('.hotbar-slot');
+                if(this.dragAndDrop.hoveredSlot !== targetSlot) {
                     this.dragAndDrop.hoveredSlot?.classList.remove('drop-target-hover');
-                    this.dragAndDrop.hoveredSlot = nextHoveredSlot;
+                    this.dragAndDrop.hoveredSlot = targetSlot;
                     this.dragAndDrop.hoveredSlot?.classList.add('drop-target-hover');
                 }
+                const isOverWorld = !targetSlot && Boolean(elementUnderPointer?.closest('#game-canvas-container'));
+                this.dragAndDrop.decor.classList.toggle('dropped-to-world-hotbar-slot', isOverWorld);
             }
         });
+    }
+
+    #subscribeOnFinishDragAndDropEvent() {
         window.addEventListener('pointerup', event => {
             if(!this.dragAndDrop) return;
 
@@ -235,31 +265,14 @@ export class UIManager {
 
             this.#resetDragAndDrop();
         });
-        window.addEventListener('pointercancel', event => this.#resetDragAndDrop());
-        window.addEventListener('blur', () => this.#resetDragAndDrop());
-        this.#subscribeOnHotbarSlotPointerDown(this.hotbarLeftHand);
-        this.#subscribeOnHotbarSlotPointerDown(this.hotbarRightHand);
-        this.#subscribeOnHotbarSlotPointerDown(this.hotbarArmor);
-        this.#subscribeOnHotbarSlotPointerDown(this.hotbarBoots);
     }
 
     #resetDragAndDrop() {
         if(!this.dragAndDrop) return;
 
-        this.dragAndDrop.img.style.transform = '';
-        this.dragAndDrop.img.classList.remove('dragged-hotbar-slot');
+        this.dragAndDrop.decor.style.transform = '';
+        this.dragAndDrop.decor.classList.remove('dragged-hotbar-slot', 'dropped-to-world-hotbar-slot');
         this.dragAndDrop.hoveredSlot?.classList.remove('drop-target-hover');
         this.dragAndDrop = null;
-    }
-
-    #subscribeOnHotbarSlotPointerDown(slotContainer) {
-        slotContainer.addEventListener('pointerdown', event => {
-            if(event.button !== 0) return;
-
-            const img = slotContainer.querySelector('img');
-            if(img.classList.contains('hidden')) return;
-
-            this.dragAndDrop = { startPoint: { x: event.clientX, y: event.clientY }, startSlot: slotContainer, isDragging: false, img };
-        });
     }
 }
