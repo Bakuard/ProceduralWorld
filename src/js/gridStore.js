@@ -114,7 +114,7 @@ export class Chunk {
         if(!array) return;
 
         const index = array.indexOf(obj);
-        if (index > -1) array.splice(index, 1);
+        if(index > -1) array.splice(index, 1);
     }
 
     countObjsByTypeInChunk(objType) {
@@ -147,14 +147,14 @@ export class Chunk {
         this.forEachTileCoords((globalTileX, globalTileY, localTileX, localTileY) => {
             const index = this.#getTileContainerIndex(localTileX, localTileY);
             const tileContainer = this.tiles[index];
-            for (const layerName of Object.keys(tileContainer ?? {}))
+            for(const layerName of Object.keys(tileContainer ?? {}))
                 callback(globalTileX, globalTileY, localTileX, localTileY, layerName, tileContainer[layerName]);
         });
     }
 
     forEachTileCoords(callback) {
         for(let y = 0; y < this.sizeInTile; y++)
-            for (let x = 0; x < this.sizeInTile; x++)
+            for(let x = 0; x < this.sizeInTile; x++)
                 callback(this.tileLeft + x, this.tileTop + y, x, y);
     }
 

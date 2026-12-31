@@ -1,5 +1,5 @@
-import {Assets, Container, defaultFilterVert, Filter, RenderTexture, Sprite} from 'pixi.js';
-import {dayPhases} from "./calendar";
+import { Assets, Container, defaultFilterVert, Filter, RenderTexture, Sprite } from 'pixi.js';
+import { dayPhases } from './calendar';
 
 export class LightManager {
     constructor(viewportWidth, viewportHeight, resolution, targetContainer, config) {
@@ -10,9 +10,9 @@ export class LightManager {
         this.afternoonPhaseTransitionFraction = config.time.afternoonPhaseTransitionFraction;
         this.eveningPhaseTransitionFraction = config.time.eveningPhaseTransitionFraction;
         this.nightPhaseTransitionFraction = config.time.nightPhaseTransitionFraction;
-        this.ambientLightingShaderKey = config.shaders.ambientLighting.key;
-        this.dungeonLightingShaderKey = config.shaders.dungeonLighting.key;
-        this.pointLightTextureKey = config.img.pointLightTexture.key;
+        this.ambientLightingShaderKey = config.assets.shaders.ambientLighting.key;
+        this.dungeonLightingShaderKey = config.assets.shaders.dungeonLighting.key;
+        this.pointLightTextureKey = config.assets.img.pointLightTexture.key;
 
         this.#prepareGlobalLighting(targetContainer);
     }
@@ -107,7 +107,7 @@ export class LightManager {
                     uLocalLightStrength: { value: 0.0, type: 'f32' }
                 },
                 uLightPointTexture: this.lightPointTexture.source
-            },
+            }
         });
         this.disableAmbientLighting();
 

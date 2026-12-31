@@ -1,28 +1,36 @@
 export class PoolManager {
     #allPools;
+    #ownerPool;
 
     constructor() {
         this.#allPools = {};
+        this.#ownerPool = Symbol('ownerPool');
     }
 
-    acquire(type, factoryCallback) {
-        const pool = (this.#allPools[type] ??= new UnorderedPool());
-        return pool.acquire(factoryCallback);
+    acquire(poolName, factoryCallback) {
+        const pool = (this.#allPools[poolName] ??= new UnorderedPool());
+        const item = pool.acquire(factoryCallback);
+        item[this.#ownerPool] = pool;
+        return item;
     }
 
-    release(type, item) {
-        return this.#allPools[type]?.release(item) ?? false;
+    release(item) {
+        return item?.[this.#ownerPool]?.release(item) ?? false;
     }
 
-    forEachUsed(type, callback) {
-        this.#allPools[type]?.forEachUsed(callback);
+    forEachUsed(poolName, callback) {
+        this.#allPools[poolName]?.forEachUsed(callback);
     }
 
-    copyUsedItemsTo(typeOrTypes, targetArray) {
-        if(Array.isArray(typeOrTypes)) {
-            for(const type of typeOrTypes) this.#allPools[type]?.copyUsedItemsTo(targetArray);
+    getCountUsedItems(poolName) {
+        return this.#allPools[poolName]?.getCountUsedItems() ?? 0;
+    }
+
+    copyUsedItemsTo(poolNameOrNames, targetArray) {
+        if(Array.isArray(poolNameOrNames)) {
+            for(const poolName of poolNameOrNames) this.#allPools[poolName]?.copyUsedItemsTo(targetArray);
         } else {
-            this.#allPools[typeOrTypes]?.copyUsedItemsTo(targetArray);
+            this.#allPools[poolNameOrNames]?.copyUsedItemsTo(targetArray);
         }
     }
 }
@@ -127,6 +135,10 @@ export class DenseArray {
 
     copyTo(targetArray) {
         targetArray.push(...this.#innerArray);
+    }
+
+    copyAsArray() {
+        return this.#innerArray.slice();
     }
 
 

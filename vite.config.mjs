@@ -8,10 +8,11 @@ export default defineConfig({
         viteStaticCopy({
             targets: [
                 { src: 'img', dest: '' },
+                { src: 'icons',  dest: '' },
                 { src: 'shaders',  dest: '' },
+                { src: 'tiled',  dest: '' },
                 { src: 'config',  dest: '' },
-                { src: 'sounds',  dest: '' },
-                { src: 'tiled',  dest: '' }
+                { src: 'sounds',  dest: '' }
             ]
         })
     ],

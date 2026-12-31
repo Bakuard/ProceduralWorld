@@ -12,10 +12,12 @@ export class AudioManager {
         this.masterLimiter = null;
     }
 
-    async loadAllAudioFor(audioConfig) {
-        audioConfig = structuredClone(audioConfig);
-        Object.values(audioConfig).forEach(config => this.#validateConfig(config));
-        await Promise.all(Object.values(audioConfig).map(config => this.#loadAudio(config)));
+    async loadAllAudioFor(audioConfig, bundles) {
+        const filteredAudioConfig = Object.values(audioConfig)
+            .filter(conf => conf.bundles.some(bundle => bundles.includes(bundle)))
+            .map(conf => structuredClone(conf));
+        filteredAudioConfig.forEach(config => this.#validateConfig(config));
+        await Promise.all(filteredAudioConfig.map(config => this.#loadAudio(config)));
         this.#connectMasterLimiter();
     }
 
@@ -58,14 +60,14 @@ export class AudioManager {
         if(!audioData) return;
 
         audioData.audio.stop(voice.id);
-        this.#removeVoiceFromAudioData(audioData, voice.id)
+        this.#removeVoiceFromAudioData(audioData, voice.id);
     }
 
     stopWithFade(voice, fadeOutMs) {
         const audioData = this.#getAudioDataByVoice(voice);
         if(!audioData) return;
 
-        this.#removeVoiceFromAudioData(audioData, voice.id)
+        this.#removeVoiceFromAudioData(audioData, voice.id);
 
         const audio = audioData.audio;
         const currentVolume = audio.volume(voice.id);
@@ -128,6 +130,8 @@ export class AudioManager {
 
 
     async #loadAudio(config) {
+        if(this.loadedAudio[config.key]) return;
+
         const audio = await new Promise((resolve, reject) => {
             const howlConfig = {
                 src: [config.filePath],
@@ -155,7 +159,7 @@ export class AudioManager {
         this.loadedAudio[config.key] = audioData;
 
         audio.on('end', id => {
-            if(!audio.loop(id)) this.#removeVoiceFromAudioData(audioData, id)
+            if(!audio.loop(id)) this.#removeVoiceFromAudioData(audioData, id);
         });
         audio.on('stop', id => this.#removeVoiceFromAudioData(audioData, id));
         audio.on('playerror', id => this.#removeVoiceFromAudioData(audioData, id));

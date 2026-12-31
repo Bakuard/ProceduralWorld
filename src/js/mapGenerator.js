@@ -1,4 +1,4 @@
-import {objectTypes} from "./objectTypes.js";
+import { objectTypes } from './objectTypes.js';
 
 export class MapGenerator {
     constructor(sizeUnitsConverter, noiseGenerator, mapGeneratorConfig) {
@@ -191,8 +191,8 @@ export class MapGenerator {
             let x = startUnitX - radius * step;
             let y = startUnitY;
 
-            for (const { dx, dy } of directions) {
-                for (let i = 0; i < radius; i++) {
+            for(const { dx, dy } of directions) {
+                for(let i = 0; i < radius; i++) {
                     result = mapper(x, y);
                     if(result != null) return result;
                     x += dx;

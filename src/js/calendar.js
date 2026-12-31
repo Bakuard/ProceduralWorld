@@ -111,9 +111,9 @@ export class Calendar {
     }
 
     #getElapsedMsBeforeDayPhase(dayPhase) {
-        if (dayPhase === dayPhases.morning) return 0;
-        else if (dayPhase === dayPhases.afternoon) return this.morningInMs;
-        else if (dayPhase === dayPhases.evening) return this.morningInMs + this.afternoonInMs;
+        if(dayPhase === dayPhases.morning) return 0;
+        else if(dayPhase === dayPhases.afternoon) return this.morningInMs;
+        else if(dayPhase === dayPhases.evening) return this.morningInMs + this.afternoonInMs;
         else return this.morningInMs + this.afternoonInMs + this.eveningInMs;
     }
 

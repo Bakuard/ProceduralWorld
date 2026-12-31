@@ -13,7 +13,7 @@ export class Border {
 
     copyThenShiftCenterToPixel(pixelX, pixelY) {
         const leftChunk = this.sizeUnitsConverter.leftChunkOfWorldFromPixelX(pixelX);
-        const topChunk = this.sizeUnitsConverter.topChunkOfWorldFromPixelY(pixelY)
+        const topChunk = this.sizeUnitsConverter.topChunkOfWorldFromPixelY(pixelY);
         return new Border(this.sizeUnitsConverter, leftChunk, topChunk);
     }
 

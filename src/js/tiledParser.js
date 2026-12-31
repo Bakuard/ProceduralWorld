@@ -1,4 +1,4 @@
-import {Assets} from "pixi.js";
+import { Assets } from 'pixi.js';
 
 export class TiledParser {
     constructor() {
@@ -19,7 +19,7 @@ export class TiledParser {
         layer.objects.forEach(obj => {
             const mapKey = obj[key];
             const mapValue = objectsMap[mapKey];
-            if (mapValue == null) objectsMap[mapKey] = [obj];
+            if(mapValue == null) objectsMap[mapKey] = [obj];
             else objectsMap[mapKey].push(obj);
         });
         return { ...layer, objectsMap };
