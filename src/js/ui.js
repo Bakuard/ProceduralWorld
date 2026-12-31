@@ -64,8 +64,8 @@ export class UIManager {
     updateHotbar(playerHotbar) {
         if(this.modificationCount === playerHotbar.hands.getModificationCount()) return;
 
-        this.#updateItemSelection(this.hotbarLeftHand, playerHotbar.hands.getItemName(0), playerHotbar.hands.isItemActive(0));
-        this.#updateItemSelection(this.hotbarRightHand, playerHotbar.hands.getItemName(1), playerHotbar.hands.isItemActive(1));
+        this.#updateHotbarSlot(this.hotbarLeftHand, playerHotbar.hands.getItemName(0), playerHotbar.hands.isItemActive(0), playerHotbar.hands.getItemAmount(0));
+        this.#updateHotbarSlot(this.hotbarRightHand, playerHotbar.hands.getItemName(1), playerHotbar.hands.isItemActive(1), playerHotbar.hands.getItemAmount(0));
     }
 
     onHotbarSlotClick(callback) {
@@ -186,10 +186,15 @@ export class UIManager {
     }
 
 
-    #updateItemSelection(slotContainer, itemName, isActive) {
+    #updateHotbarSlot(slotContainer, itemName, isActive, itemCount) {
         const decor = slotContainer.querySelector('.hotbar-slot-decor');
         const img = decor.querySelector('img');
+        const count = decor.querySelector('.hotbar-slot-count');
         if(itemName) img.src = this.icons[itemName].src;
+        if(count) {
+            count.textContent = itemCount;
+            count.classList.toggle('hidden', itemCount <= 1);
+        }
         decor.classList.toggle('hidden', itemName == null);
         slotContainer.classList.toggle('activated-item', isActive);
     }
