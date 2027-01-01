@@ -33,6 +33,12 @@ const tileLayers = Object.freeze({
     wallDecor: 'wallDecor'
 });
 
+const objectLayers = Object.freeze({
+    entities: 'entities',
+    debug: 'debug',
+    overlay: 'overlay'
+});
+
 const physicsGroups = Object.freeze({
     drop: 'drop'
 });
@@ -209,7 +215,7 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         drop.sprite.setSize(itemConfig.drop.spriteSize);
 
         gridStore.getChunkByPixel(x, y)?.addObj(drop, poolNames.drops);
-        sceneGraph.addObjSprite(drop.sprite);
+        sceneGraph.addObjSprite(drop.sprite, objectLayers.entities);
     }
 }
 
@@ -317,7 +323,7 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
     eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap,
         eventsName.hotBarLeftHandClickEvent, eventsName.hotBarRightHandClickEvent, eventsName.hotBarArmorClickEvent, eventsName.hotBarBootsClickEvent,
         eventsName.hotBarDropItemToSlotEvent, eventsName.hotBarDropItemToWorldEvent);
-    sceneGraph.addObjSprite(player.sprite);
+    sceneGraph.addObjSprite(player.sprite, objectLayers.entities);
     setAnimation(player, config.assets.img.player.key, 'idle');
     return player;
 }
@@ -506,7 +512,7 @@ function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, 
     lightManager.setLightPointPosition(explosion.lightPoint, globalPixelX, globalPixelY, border);
     setAnimation(explosion, config.assets.img.explosion.key, 'explode', () => game.releaseObj(explosion));
 
-    sceneGraph.addObjSprite(explosion.sprite);
+    sceneGraph.addObjSprite(explosion.sprite, objectLayers.entities);
     lightManager.registerLightPointSprite(explosion.lightPoint);
     audioManager.playAs3D(config.assets.audio.fireballExplosion.key, globalPixelX, globalPixelY);
 }
@@ -544,7 +550,7 @@ function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPi
     collisionManager.setPosition(fireball.body, globalPixelX, globalPixelY);
     setAnimation(fireball, config.assets.img.fireball.key, 'fly');
 
-    sceneGraph.addObjSprite(fireball.sprite);
+    sceneGraph.addObjSprite(fireball.sprite, objectLayers.entities);
     lightManager.registerLightPointSprite(fireball.lightPoint);
     collisionManager.registerBody(fireball.body, objectTypes.fireball);
 }
@@ -647,7 +653,7 @@ function createSlime(globalPixelX, globalPixelY, chunk, poolManager, sceneGraph,
     setAnimation(slime, config.assets.img.slime.key, 'slime_idle');
 
     chunk.addObj(slime, objectTypes.slime);
-    sceneGraph.addObjSprite(slime.sprite);
+    sceneGraph.addObjSprite(slime.sprite, objectLayers.entities);
     collisionManager.registerBody(slime.body, objectTypes.slime);
 }
 
@@ -860,7 +866,7 @@ function createTree(treeMeta, chunk, poolManager, border, sceneGraph) {
     sceneGraph.setObjSpritePosition(tree.sprite, tree.x, tree.y, border);
 
     chunk.addObj(tree, tree.type);
-    sceneGraph.addObjSprite(tree.sprite);
+    sceneGraph.addObjSprite(tree.sprite, objectLayers.entities);
 }
 
 function createDungeonEntranceSprite(dungeonEntranceMeta) {
@@ -886,7 +892,7 @@ function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, 
     sceneGraph.setObjSpritePosition(dungeonEntrance.sprite, dungeonEntrance.x, dungeonEntrance.y, border);
 
     chunk.addObj(dungeonEntrance, dungeonEntrance.type);
-    sceneGraph.addObjSprite(dungeonEntrance.sprite);
+    sceneGraph.addObjSprite(dungeonEntrance.sprite, objectLayers.entities);
     collisionManager.registerBody(dungeonEntrance.body, dungeonEntrance.type);
 }
 
@@ -952,7 +958,7 @@ function createMinimap(eventManager, viewportWidth, viewportHeight, sceneGraph, 
     minimap.container.addChild(minimap.staticObjects);
     minimap.container.visible = false;
     resizeMinimap(minimap, viewportWidth, viewportHeight);
-    sceneGraph.addHud(minimap.container);
+    sceneGraph.addObjSprite(minimap.container, objectLayers.overlay);
 
     return minimap;
 }
@@ -1125,14 +1131,11 @@ class SceneGraph {
 
         this.gameObjects = new Container();
         this.allTileSpritesContainer = new Container();
-        this.objectsSpriteContainer = new Container();
-        this.debugLayer = new Container();
-        this.overlayLayer = new Container();
         this.#tileChunkContainers = [];
         this.#layers = new Map();
 
-        this.gameObjects.addChild(this.allTileSpritesContainer, this.objectsSpriteContainer, this.debugLayer);
-        this.stage.addChild(this.#lightableLayerGroup, this.#notLightableLayerGroup, this.gameObjects, this.overlayLayer);
+        this.gameObjects.addChild(this.allTileSpritesContainer);
+        this.stage.addChild(this.gameObjects, this.#lightableLayerGroup, this.#notLightableLayerGroup);
     }
 
     registerTileLayer(name, scrollable = true, lightable = true) {
@@ -1195,7 +1198,8 @@ class SceneGraph {
 
 
     addObjSprite(sprite, layerName) {
-        this.objectsSpriteContainer.addChild(sprite);
+        const layer = this.#getObjectLayer(layerName);
+        layer.container.addChild(sprite);
     }
 
     setObjSpritePosition(sprite, x, y, border, zIndexOffset = 0) {
@@ -1206,19 +1210,28 @@ class SceneGraph {
     }
 
 
-    addWorldDebugGraphics(graphics) {
-        this.debugLayer.addChild(graphics);
-    }
-
-    addHud(displayObject) {
-        this.overlayLayer.addChild(displayObject);
-    }
-
     applyCameraTransform(camera, border) {
         const stageX = camera.toViewportPixelX(border.pixelLeft);
         const stageY = camera.toViewportPixelY(border.pixelTop);
+        const scale = camera.getScale();
+
         this.gameObjects.position.set(stageX, stageY);
-        this.gameObjects.scale.set(camera.getScale());
+        this.gameObjects.scale.set(scale);
+
+        for(const layer of this.#layers.values()) {
+            if(!layer.scrollable) continue;
+
+            layer.container.position.set(stageX, stageY);
+            layer.container.scale.set(scale);
+        }
+    }
+
+
+    #getObjectLayer(layerName) {
+        const layer = this.#layers.get(layerName);
+        if(!layer) throw new Error(`Unknown layer '${layerName}'.`);
+        if(layer.type !== 'object') throw new Error(`Layer '${layerName}' is not an object layer.`);
+        return layer;
     }
 
 
@@ -1438,6 +1451,9 @@ class Game {
         this.view.domContainer = document.querySelector('#game-canvas-container');
         this.view.renderer = await this.#createRenderer(this.view.domContainer);
         this.view.sceneGraph = new SceneGraph();
+        this.view.sceneGraph.registerObjectLayer(objectLayers.entities);
+        this.view.sceneGraph.registerObjectLayer(objectLayers.debug, true, false);
+        this.view.sceneGraph.registerObjectLayer(objectLayers.overlay, false, false);
         this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph);
 
         this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);
@@ -1487,7 +1503,7 @@ class Game {
 class DebugGraphics {
     constructor(sceneGraph) {
         this.physicsGraphics = new Graphics();
-        sceneGraph.addWorldDebugGraphics(this.physicsGraphics);
+        sceneGraph.addObjSprite(this.physicsGraphics, objectLayers.debug);
     }
 
     drawAllPhysicsBodies(border, collisionManager) {
