@@ -839,7 +839,7 @@ function createTile(globalTileX, globalTileY, tileType, poolName, layerName, tex
 
     const localTileX = globalTileX - chunk.tileLeft;
     const localTileY = globalTileY - chunk.tileTop;
-    sceneGraph.addTileSprite(chunk.tileSpritesContainer, tile.sprite, localTileX, localTileY, sizeUnitsConverter);
+    sceneGraph.addTileSprite(chunk.chunkX, chunk.chunkY, tile.sprite, localTileX, localTileY, sizeUnitsConverter);
     chunk.setTile(localTileX, localTileY, layerName, tile);
 }
 
@@ -891,7 +891,7 @@ function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, 
 
 function removeChunksWithAllObjs(removedChunks, game, poolManager) {
     for(let chunk of removedChunks) {
-        game.view.sceneGraph.destroyTileChunkContainer(chunk.tileSpritesContainer);
+        game.view.sceneGraph.destroyTileChunkContainer(chunk.chunkX, chunk.chunkY);
         chunk.forEachTile((globalTileX, globalTileY, localTileXInChunk, localTileYInChunk, layerName, tile) => poolManager.release(tile));
         chunk.forEachObj((obj, objType) => game.releaseObj(obj));
     }
@@ -900,7 +900,7 @@ function removeChunksWithAllObjs(removedChunks, game, poolManager) {
 function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, collisionManager, config) {
     const mapGenerationOutput = {};
     for(let chunk of chunks) {
-        chunk.tileSpritesContainer = sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
+        sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
 
         const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
 
@@ -918,7 +918,7 @@ function recenterWorldOnPixel(pixelX, pixelY, game, gridStore, lightManager, col
     const result = gridStore.shiftCenterToPixel(pixelX, pixelY);
 
     for(let chunk of result.retainedChunks) {
-        sceneGraph.setPositionOfTileChunkContainer(chunk.tileSpritesContainer, chunk.chunkX, chunk.chunkY, result.newBorder);
+        sceneGraph.setPositionOfTileChunkContainer(chunk.chunkX, chunk.chunkY, result.newBorder);
         chunk.forEachObj((obj, objType) => sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder));
     }
     poolManager.forEachUsed(poolNames.explosions, obj => {
@@ -1115,6 +1115,8 @@ function setAnimation(obj, spritesheetName, animationName, onComplete = null) {
 }
 
 class SceneGraph {
+    #tileChunkContainers;
+
     constructor() {
         this.stage = new Container();
         this.gameObjects = new Container();
@@ -1122,6 +1124,7 @@ class SceneGraph {
         this.objectsSpriteContainer = new Container();
         this.debugLayer = new Container();
         this.overlayLayer = new Container();
+        this.#tileChunkContainers = new Map();
 
         this.gameObjects.addChild(this.allTileSpritesContainer, this.objectsSpriteContainer, this.debugLayer);
         this.stage.addChild(this.gameObjects, this.overlayLayer);
@@ -1130,28 +1133,33 @@ class SceneGraph {
     createTileChunkContainer(chunkX, chunkY, border) {
         const container = new Container();
         container.cullable = true;
-        this.setPositionOfTileChunkContainer(container, chunkX, chunkY, border);
+        this.#tileChunkContainers.set(this.#getChunkKey(chunkX, chunkY), container);
+        this.setPositionOfTileChunkContainer(chunkX, chunkY, border);
         this.allTileSpritesContainer.addChild(container);
-        return container;
     }
 
-    destroyTileChunkContainer(container) {
+    destroyTileChunkContainer(chunkX, chunkY) {
+        const key = this.#getChunkKey(chunkX, chunkY);
+        const container = this.#tileChunkContainers.get(key);
+        this.#tileChunkContainers.delete(key);
         container?.removeFromParent();
         container?.destroy({ children: false });
     }
 
-    setPositionOfTileChunkContainer(container, chunkX, chunkY, border) {
+    setPositionOfTileChunkContainer(chunkX, chunkY, border) {
+        const container = this.#tileChunkContainers.get(this.#getChunkKey(chunkX, chunkY));
         const localLeftOfChunk = border.localLeftPixelOfChunkFromGlobalChunkX(chunkX);
         const localTopOfChunk = border.localTopPixelOfChunkFromGlobalChunkY(chunkY);
         container.position.set(localLeftOfChunk, localTopOfChunk);
     }
 
-    addTileSprite(chunkContainer, sprite, localTileX, localTileY, sizeUnitsConverter) {
+    addTileSprite(chunkX, chunkY, sprite, localTileX, localTileY, sizeUnitsConverter) {
+        const container = this.#tileChunkContainers.get(this.#getChunkKey(chunkX, chunkY));
         const leftTilePixel = sizeUnitsConverter.leftPixelOfTile(localTileX);
         const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileY);
         sprite.setSize(sizeUnitsConverter.tileWidthInPixels(), sizeUnitsConverter.tileHeightInPixels());
         sprite.position.set(leftTilePixel, topTilePixel);
-        chunkContainer.addChild(sprite);
+        container.addChild(sprite);
     }
 
 
@@ -1180,6 +1188,11 @@ class SceneGraph {
         const stageY = camera.toViewportPixelY(border.pixelTop);
         this.gameObjects.position.set(stageX, stageY);
         this.gameObjects.scale.set(camera.getScale());
+    }
+
+
+    #getChunkKey(chunkX, chunkY) {
+        return `${chunkX}:${chunkY}`;
     }
 }
 
@@ -1457,7 +1470,7 @@ const tileLayersComposition = {
     createTileLayers(layersMeta, gridStore, sceneGraph, onCreateTile) {
         const border = gridStore.getBorder();
         for(const chunk of gridStore.chunks) {
-            chunk.tileSpritesContainer = sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
+            sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
 
             for(const layerMeta of layersMeta) {
                 tileLayersComposition.createTiledLayerInChunk(layerMeta, chunk, onCreateTile);
