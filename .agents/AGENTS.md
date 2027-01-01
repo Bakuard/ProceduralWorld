@@ -1,1 +1,2 @@
 - Before making any code changes, check for ambiguities or missing information. If anything needs clarification, ask clarifying questions and wait for answers before proceeding.
+- Before making changes, evaluate the approach itself. If the task can be solved significantly better, or if it inefficiently addresses a broader problem (an XY problem), stop, briefly explain the limitation, propose an alternative, and wait for a response.

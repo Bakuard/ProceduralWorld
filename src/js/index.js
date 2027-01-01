@@ -827,7 +827,8 @@ function updateSurfAmbient(gridStore, audioManager, player, surfVoice, config) {
 }
 
 
-function createTile(globalTileX, globalTileY, tileType, poolName, layerName, texture, chunk, poolManager, sizeUnitsConverter, sceneGraph) {
+function createTile(globalTileX, globalTileY, tileType, poolName, layerName, texture, chunk, poolManager, border, sceneGraph) {
+    const sizeUnitsConverter = border.getSizeUnitsConverter();
     const tile = poolManager.acquire(poolName, () => ({
         type: tileType,
         sprite: new Sprite()
@@ -839,7 +840,7 @@ function createTile(globalTileX, globalTileY, tileType, poolName, layerName, tex
 
     const localTileX = globalTileX - chunk.tileLeft;
     const localTileY = globalTileY - chunk.tileTop;
-    sceneGraph.addTileSprite(chunk.chunkX, chunk.chunkY, tile.sprite, localTileX, localTileY, sizeUnitsConverter);
+    sceneGraph.addTileSprite(chunk.chunkX, chunk.chunkY, tile.sprite, localTileX, localTileY, border);
     chunk.setTile(localTileX, localTileY, layerName, tile);
 }
 
@@ -900,11 +901,9 @@ function removeChunksWithAllObjs(removedChunks, game, poolManager) {
 function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConverter, noiseGenerator, sceneGraph, collisionManager, config) {
     const mapGenerationOutput = {};
     for(let chunk of chunks) {
-        sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
-
         const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
 
-        for(const tile of tiles) createTile(tile.globalTileX, tile.globalTileY, tile.tileType, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, sizeUnitsConverter, sceneGraph);
+        for(const tile of tiles) createTile(tile.globalTileX, tile.globalTileY, tile.tileType, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, border, sceneGraph);
         for(const treeMeta of trees) createTree(treeMeta, chunk, poolManager, border, sceneGraph);
         if(dungeonEntrance && dungeonEntrance.dungeonType === objectTypes.tomb) createDungeonEntrance(dungeonEntrance, chunk, poolManager, border, sceneGraph, collisionManager, config);
 
@@ -1116,27 +1115,43 @@ function setAnimation(obj, spritesheetName, animationName, onComplete = null) {
 
 class SceneGraph {
     #tileChunkContainers;
+    #layers;
+    #lightableLayerGroup;
+    #notLightableLayerGroup;
 
     constructor() {
         this.stage = new Container();
+        this.#lightableLayerGroup = new Container();
+        this.#notLightableLayerGroup = new Container();
+
         this.gameObjects = new Container();
         this.allTileSpritesContainer = new Container();
         this.objectsSpriteContainer = new Container();
         this.debugLayer = new Container();
         this.overlayLayer = new Container();
         this.#tileChunkContainers = new Map();
+        this.#layers = new Map();
 
         this.gameObjects.addChild(this.allTileSpritesContainer, this.objectsSpriteContainer, this.debugLayer);
-        this.stage.addChild(this.gameObjects, this.overlayLayer);
+        this.stage.addChild(this.#lightableLayerGroup, this.#notLightableLayerGroup, this.gameObjects, this.overlayLayer);
     }
 
-    createTileChunkContainer(chunkX, chunkY, border) {
+    registerTileLayer(name, scrollable = true, lightable = true) {
+        this.#assertLayerNameIsValidAndNotExists(name);
         const container = new Container();
-        container.cullable = true;
-        this.#tileChunkContainers.set(this.#getChunkKey(chunkX, chunkY), container);
-        this.setPositionOfTileChunkContainer(chunkX, chunkY, border);
-        this.allTileSpritesContainer.addChild(container);
+        const group = lightable ? this.#lightableLayerGroup : this.#notLightableLayerGroup;
+        group.addChild(container);
+        this.#layers.set(name, { name, type: 'tile', scrollable, lightable, container, chunkContainers: new Map() });
     }
+
+    registerObjectLayer(name, scrollable = true, lightable = true) {
+        this.#assertLayerNameIsValidAndNotExists(name);
+        const container = new Container();
+        const group = lightable ? this.#lightableLayerGroup : this.#notLightableLayerGroup;
+        group.addChild(container);
+        this.#layers.set(name, { name, type: 'object', scrollable, lightable, container });
+    }
+
 
     destroyTileChunkContainer(chunkX, chunkY) {
         const key = this.#getChunkKey(chunkX, chunkY);
@@ -1148,13 +1163,17 @@ class SceneGraph {
 
     setPositionOfTileChunkContainer(chunkX, chunkY, border) {
         const container = this.#tileChunkContainers.get(this.#getChunkKey(chunkX, chunkY));
+        if(!container) return;
+
         const localLeftOfChunk = border.localLeftPixelOfChunkFromGlobalChunkX(chunkX);
         const localTopOfChunk = border.localTopPixelOfChunkFromGlobalChunkY(chunkY);
         container.position.set(localLeftOfChunk, localTopOfChunk);
     }
 
-    addTileSprite(chunkX, chunkY, sprite, localTileX, localTileY, sizeUnitsConverter) {
-        const container = this.#tileChunkContainers.get(this.#getChunkKey(chunkX, chunkY));
+    addTileSprite(chunkX, chunkY, sprite, localTileX, localTileY, border) {
+        const container = this.#tileChunkContainers.get(this.#getChunkKey(chunkX, chunkY))
+            ?? this.#createTileChunkContainer(chunkX, chunkY, border);
+        const sizeUnitsConverter = border.getSizeUnitsConverter();
         const leftTilePixel = sizeUnitsConverter.leftPixelOfTile(localTileX);
         const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileY);
         sprite.setSize(sizeUnitsConverter.tileWidthInPixels(), sizeUnitsConverter.tileHeightInPixels());
@@ -1191,8 +1210,22 @@ class SceneGraph {
     }
 
 
+    #createTileChunkContainer(chunkX, chunkY, border) {
+        const container = new Container();
+        container.cullable = true;
+        this.#tileChunkContainers.set(this.#getChunkKey(chunkX, chunkY), container);
+        this.setPositionOfTileChunkContainer(chunkX, chunkY, border);
+        this.allTileSpritesContainer.addChild(container);
+        return container;
+    }
+
     #getChunkKey(chunkX, chunkY) {
         return `${chunkX}:${chunkY}`;
+    }
+
+    #assertLayerNameIsValidAndNotExists(layerName) {
+        if(typeof(layerName) !== 'string' || layerName.trim() === '') throw new Error(`Layer name must be a non-empty string. name=${layerName}`);
+        if(this.#layers.has(layerName)) throw new Error(`Layer '${layerName}' is already registered.`);
     }
 }
 
@@ -1467,14 +1500,9 @@ class DebugGraphics {
 
 
 const tileLayersComposition = {
-    createTileLayers(layersMeta, gridStore, sceneGraph, onCreateTile) {
-        const border = gridStore.getBorder();
+    createTileLayers(layersMeta, gridStore, onCreateTile) {
         for(const chunk of gridStore.chunks) {
-            sceneGraph.createTileChunkContainer(chunk.chunkX, chunk.chunkY, border);
-
-            for(const layerMeta of layersMeta) {
-                tileLayersComposition.createTiledLayerInChunk(layerMeta, chunk, onCreateTile);
-            }
+            for(const layerMeta of layersMeta) tileLayersComposition.createTiledLayerInChunk(layerMeta, chunk, onCreateTile);
         }
     },
 
@@ -1648,9 +1676,9 @@ class TombScene {
             { layerData: wallsLayer, tileType: objectTypes.tombWallTile, layerName: tileLayers.wall },
             { layerData: wallsDecorLayer, tileType: objectTypes.tombWallDecorTile, layerName: tileLayers.wallDecor }
         ];
-        tileLayersComposition.createTileLayers(layersMeta, this.gridStore, this.game.view.sceneGraph,
+        tileLayersComposition.createTileLayers(layersMeta, this.gridStore,
             (globalTileX, globalTileY, chunk, layerMeta, texture) => {
-            createTile(globalTileX, globalTileY, layerMeta.tileType, layerMeta.tileType, layerMeta.layerName, texture, chunk, this.game.poolManager, this.sizeUnitsConverter, this.game.view.sceneGraph);
+            createTile(globalTileX, globalTileY, layerMeta.tileType, layerMeta.tileType, layerMeta.layerName, texture, chunk, this.game.poolManager, this.gridStore.getBorder(), this.game.view.sceneGraph);
         });
 
         const { mapWidthInPixel, mapHeightInPixel, scaleX, scaleY } = this.#calcMapMetrics(floorLayer);
