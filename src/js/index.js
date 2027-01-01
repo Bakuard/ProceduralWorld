@@ -39,10 +39,6 @@ const objectLayers = Object.freeze({
     overlay: 'overlay'
 });
 
-const physicsGroups = Object.freeze({
-    drop: 'drop'
-});
-
 const poolNames = Object.freeze({
     drops: 'drops',
     explosions: 'explosions',
@@ -1123,31 +1119,16 @@ class SceneGraph {
     #lightableLayerGroup;
     #notLightableLayerGroup;
 
-    constructor() {
+    constructor(graphicLayersConfig) {
         this.stage = new Container();
         this.#lightableLayerGroup = new Container();
         this.#notLightableLayerGroup = new Container();
         this.stage.addChild(this.#lightableLayerGroup, this.#notLightableLayerGroup);
 
         this.#layers = new Map();
+        this.#registerLayers(graphicLayersConfig.lightable, true);
+        this.#registerLayers(graphicLayersConfig.notLightable, false);
     }
-
-    registerTileLayer(name, scrollable = true, lightable = true) {
-        this.#assertLayerNameIsValidAndNotExists(name);
-        const container = new Container();
-        const group = lightable ? this.#lightableLayerGroup : this.#notLightableLayerGroup;
-        group.addChild(container);
-        this.#layers.set(name, { name, type: 'tile', scrollable, lightable, container, chunkContainers: [] });
-    }
-
-    registerObjectLayer(name, scrollable = true, lightable = true) {
-        this.#assertLayerNameIsValidAndNotExists(name);
-        const container = new Container();
-        const group = lightable ? this.#lightableLayerGroup : this.#notLightableLayerGroup;
-        group.addChild(container);
-        this.#layers.set(name, { name, type: 'object', scrollable, lightable, container });
-    }
-
 
     destroyAllTileChunks() {
         for(const layer of this.#layers.values()) {
@@ -1230,6 +1211,31 @@ class SceneGraph {
     }
 
 
+    #registerLayers(layersConfig, lightable) {
+        for(const layerConfig of layersConfig ?? []) {
+            if(typeof layerConfig.scrollable !== 'boolean') throw new Error(`Layer '${layerConfig.key}': 'scrollable' must be boolean. scrollable=${layerConfig.scrollable}`);
+            if(layerConfig.type === 'tile') this.#registerTileLayer(layerConfig.key, layerConfig.scrollable, lightable);
+            else if(layerConfig.type === 'object') this.#registerObjectLayer(layerConfig.key, layerConfig.scrollable, lightable);
+            else throw new Error(`Layer '${layerConfig.key}': unknown type '${layerConfig.type}'.`);
+        }
+    }
+
+    #registerTileLayer(name, scrollable, lightable) {
+        this.#assertLayerNameIsValidAndNotExists(name);
+        const container = new Container();
+        const group = lightable ? this.#lightableLayerGroup : this.#notLightableLayerGroup;
+        group.addChild(container);
+        this.#layers.set(name, { name, type: 'tile', scrollable, lightable, container, chunkContainers: [] });
+    }
+
+    #registerObjectLayer(name, scrollable, lightable) {
+        this.#assertLayerNameIsValidAndNotExists(name);
+        const container = new Container();
+        const group = lightable ? this.#lightableLayerGroup : this.#notLightableLayerGroup;
+        group.addChild(container);
+        this.#layers.set(name, { name, type: 'object', scrollable, lightable, container });
+    }
+
     #getTileLayer(layerName) {
         const layer = this.#layers.get(layerName);
         if(!layer) throw new Error(`Unknown layer '${layerName}'.`);
@@ -1242,6 +1248,11 @@ class SceneGraph {
         if(!layer) throw new Error(`Unknown layer '${layerName}'.`);
         if(layer.type !== 'object') throw new Error(`Layer '${layerName}' is not an object layer.`);
         return layer;
+    }
+
+    #assertLayerNameIsValidAndNotExists(layerName) {
+        if(typeof(layerName) !== 'string' || layerName.trim() === '') throw new Error(`Layer name must be a non-empty string. name=${layerName}`);
+        if(this.#layers.has(layerName)) throw new Error(`Layer '${layerName}' is already registered.`);
     }
 
 
@@ -1260,11 +1271,6 @@ class SceneGraph {
         const localChunkX = border.localChunkXFromGlobalChunkX(chunkX);
         const localChunkY = border.localChunkYFromGlobalChunkY(chunkY);
         return localChunkX + localChunkY * border.getSizeUnitsConverter().worldWidthInChunk;
-    }
-
-    #assertLayerNameIsValidAndNotExists(layerName) {
-        if(typeof(layerName) !== 'string' || layerName.trim() === '') throw new Error(`Layer name must be a non-empty string. name=${layerName}`);
-        if(this.#layers.has(layerName)) throw new Error(`Layer '${layerName}' is already registered.`);
     }
 }
 
@@ -1460,13 +1466,7 @@ class Game {
     async #prepareUI() {
         this.view.domContainer = document.querySelector('#game-canvas-container');
         this.view.renderer = await this.#createRenderer(this.view.domContainer);
-        this.view.sceneGraph = new SceneGraph();
-        this.view.sceneGraph.registerTileLayer(tileLayers.ground);
-        this.view.sceneGraph.registerTileLayer(tileLayers.wall);
-        this.view.sceneGraph.registerTileLayer(tileLayers.wallDecor);
-        this.view.sceneGraph.registerObjectLayer(objectLayers.entities);
-        this.view.sceneGraph.registerObjectLayer(objectLayers.debug, true, false);
-        this.view.sceneGraph.registerObjectLayer(objectLayers.overlay, false, false);
+        this.view.sceneGraph = new SceneGraph(this.config.graphicLayers);
         this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph);
 
         this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);

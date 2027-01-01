@@ -223,6 +223,18 @@
     "startPhase": "afternoon",
     "startPhaseProgress": 0
   },
+  "graphicLayers": {
+    "lightable": [
+      { "key": "ground", "type": "tile", "scrollable": true },
+      { "key": "wall", "type": "tile", "scrollable": true },
+      { "key": "wallDecor", "type": "tile", "scrollable": true },
+      { "key": "entities", "type": "object", "scrollable": true }
+    ],
+    "notLightable": [
+      { "key": "debug", "type": "object", "scrollable": true },
+      { "key": "overlay", "type": "object", "scrollable": false }
+    ]
+  },
   "mainScene": {
     "sizeUnitsConverter": {
       "tileWidth": 64,
