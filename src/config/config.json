@@ -294,6 +294,7 @@
     }
   },
   "player": {
+    "graphicLayer": "entities",
     "speed": 170,
     "startAnimation": "idle",
     "fireRateInMillis": 500,
@@ -322,6 +323,7 @@
     }
   },
   "drop": {
+    "graphicLayer": "entities",
     "maxCount": 400,
     "defaultAnimation": {
       "name": "bob",
@@ -335,6 +337,7 @@
     "magnetSpeed": 250
   },
   "fireball": {
+    "graphicLayer": "entities",
     "zIndexOffset": 40,
     "spriteScale": 0.8,
     "lifeTimeInMillis": 1000,
@@ -347,6 +350,7 @@
     }
   },
   "explosion": {
+    "graphicLayer": "entities",
     "spriteScale": 1.2,
     "lightPoint": {
       "radius": 200,
@@ -354,6 +358,7 @@
     }
   },
   "slime": {
+    "graphicLayer": "entities",
     "spriteScale": 1.5,
     "maxSlimesInArea": 5,
     "minGrassTilePercentForSpawn": 0.75,
@@ -381,8 +386,18 @@
     "defaultScale": 1
   },
   "minimap": {
+    "graphicLayer": "overlay",
     "minScale": 0.3,
     "defaultScale": 0.5,
     "maxScale": 1.5
+  },
+  "debug": {
+    "graphicLayer": "debug"
+  },
+  "tree": {
+    "graphicLayer": "entities"
+  },
+  "dungeonEntrance": {
+    "graphicLayer": "entities"
   }
 }

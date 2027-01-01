@@ -33,12 +33,6 @@ const tileLayers = Object.freeze({
     wallDecor: 'wallDecor'
 });
 
-const objectLayers = Object.freeze({
-    entities: 'entities',
-    debug: 'debug',
-    overlay: 'overlay'
-});
-
 const poolNames = Object.freeze({
     drops: 'drops',
     explosions: 'explosions',
@@ -211,7 +205,7 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         drop.sprite.setSize(itemConfig.drop.spriteSize);
 
         gridStore.getChunkByPixel(x, y)?.addObj(drop, poolNames.drops);
-        sceneGraph.addObjSprite(drop.sprite, objectLayers.entities);
+        sceneGraph.addObjSprite(drop.sprite, config.drop.graphicLayer);
     }
 }
 
@@ -319,7 +313,7 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
     eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap,
         eventsName.hotBarLeftHandClickEvent, eventsName.hotBarRightHandClickEvent, eventsName.hotBarArmorClickEvent, eventsName.hotBarBootsClickEvent,
         eventsName.hotBarDropItemToSlotEvent, eventsName.hotBarDropItemToWorldEvent);
-    sceneGraph.addObjSprite(player.sprite, objectLayers.entities);
+    sceneGraph.addObjSprite(player.sprite, config.player.graphicLayer);
     setAnimation(player, config.assets.img.player.key, 'idle');
     return player;
 }
@@ -508,7 +502,7 @@ function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, 
     lightManager.setLightPointPosition(explosion.lightPoint, globalPixelX, globalPixelY, border);
     setAnimation(explosion, config.assets.img.explosion.key, 'explode', () => game.releaseObj(explosion));
 
-    sceneGraph.addObjSprite(explosion.sprite, objectLayers.entities);
+    sceneGraph.addObjSprite(explosion.sprite, config.explosion.graphicLayer);
     lightManager.registerLightPointSprite(explosion.lightPoint);
     audioManager.playAs3D(config.assets.audio.fireballExplosion.key, globalPixelX, globalPixelY);
 }
@@ -546,7 +540,7 @@ function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPi
     collisionManager.setPosition(fireball.body, globalPixelX, globalPixelY);
     setAnimation(fireball, config.assets.img.fireball.key, 'fly');
 
-    sceneGraph.addObjSprite(fireball.sprite, objectLayers.entities);
+    sceneGraph.addObjSprite(fireball.sprite, config.fireball.graphicLayer);
     lightManager.registerLightPointSprite(fireball.lightPoint);
     collisionManager.registerBody(fireball.body, objectTypes.fireball);
 }
@@ -649,7 +643,7 @@ function createSlime(globalPixelX, globalPixelY, chunk, poolManager, sceneGraph,
     setAnimation(slime, config.assets.img.slime.key, 'slime_idle');
 
     chunk.addObj(slime, objectTypes.slime);
-    sceneGraph.addObjSprite(slime.sprite, objectLayers.entities);
+    sceneGraph.addObjSprite(slime.sprite, config.slime.graphicLayer);
     collisionManager.registerBody(slime.body, objectTypes.slime);
 }
 
@@ -852,7 +846,7 @@ function createTreeSprite(treeMeta) {
     return treeSprite;
 }
 
-function createTree(treeMeta, chunk, poolManager, border, sceneGraph) {
+function createTree(treeMeta, chunk, poolManager, border, sceneGraph, config) {
     const tree = poolManager.acquire(poolNames.trees, () => ({
         type: treeMeta.treeType,
         sprite: createTreeSprite(treeMeta)
@@ -862,7 +856,7 @@ function createTree(treeMeta, chunk, poolManager, border, sceneGraph) {
     sceneGraph.setObjSpritePosition(tree.sprite, tree.x, tree.y, border);
 
     chunk.addObj(tree, tree.type);
-    sceneGraph.addObjSprite(tree.sprite, objectLayers.entities);
+    sceneGraph.addObjSprite(tree.sprite, config.tree.graphicLayer);
 }
 
 function createDungeonEntranceSprite(dungeonEntranceMeta) {
@@ -888,7 +882,7 @@ function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, 
     sceneGraph.setObjSpritePosition(dungeonEntrance.sprite, dungeonEntrance.x, dungeonEntrance.y, border);
 
     chunk.addObj(dungeonEntrance, dungeonEntrance.type);
-    sceneGraph.addObjSprite(dungeonEntrance.sprite, objectLayers.entities);
+    sceneGraph.addObjSprite(dungeonEntrance.sprite, config.dungeonEntrance.graphicLayer);
     collisionManager.registerBody(dungeonEntrance.body, dungeonEntrance.type);
 }
 
@@ -905,7 +899,7 @@ function populateChunks(chunks, border, poolManager, mapGenerator, sizeUnitsConv
         const { tiles, trees, dungeonEntrance } = mapGenerator.generateChunk(chunk.chunkX, chunk.chunkY, mapGenerationOutput);
 
         for(const tile of tiles) createTile(tile.globalTileX, tile.globalTileY, tile.tileType, tile.tileType, tileLayers.ground, Assets.get(tile.tileType), chunk, poolManager, border, sceneGraph);
-        for(const treeMeta of trees) createTree(treeMeta, chunk, poolManager, border, sceneGraph);
+        for(const treeMeta of trees) createTree(treeMeta, chunk, poolManager, border, sceneGraph, config);
         if(dungeonEntrance && dungeonEntrance.dungeonType === objectTypes.tomb) createDungeonEntrance(dungeonEntrance, chunk, poolManager, border, sceneGraph, collisionManager, config);
 
         const countGrassTiles = tiles.filter(tile => tile.tileType === objectTypes.grassTile).length;
@@ -954,7 +948,7 @@ function createMinimap(eventManager, viewportWidth, viewportHeight, sceneGraph, 
     minimap.container.addChild(minimap.staticObjects);
     minimap.container.visible = false;
     resizeMinimap(minimap, viewportWidth, viewportHeight);
-    sceneGraph.addObjSprite(minimap.container, objectLayers.overlay);
+    sceneGraph.addObjSprite(minimap.container, minimapConfig.graphicLayer);
 
     return minimap;
 }
@@ -1467,7 +1461,7 @@ class Game {
         this.view.domContainer = document.querySelector('#game-canvas-container');
         this.view.renderer = await this.#createRenderer(this.view.domContainer);
         this.view.sceneGraph = new SceneGraph(this.config.graphicLayers);
-        this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph);
+        this.view.debugGraphics = new DebugGraphics(this.view.sceneGraph, this.config.debug);
 
         this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);
         this.eventManager.registerInbox('Camera', eventsName.scaleWorldEvent);
@@ -1515,9 +1509,9 @@ class Game {
 
 
 class DebugGraphics {
-    constructor(sceneGraph) {
+    constructor(sceneGraph, debugConfig) {
         this.physicsGraphics = new Graphics();
-        sceneGraph.addObjSprite(this.physicsGraphics, objectLayers.debug);
+        sceneGraph.addObjSprite(this.physicsGraphics, debugConfig.graphicLayer);
     }
 
     drawAllPhysicsBodies(border, collisionManager) {
