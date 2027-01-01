@@ -846,7 +846,7 @@ function createTile(globalTileX, globalTileY, tileType, poolName, layerName, tex
 
     const localTileX = globalTileX - chunk.tileLeft;
     const localTileY = globalTileY - chunk.tileTop;
-    sceneGraph.addTileSprite(chunk.chunkX, chunk.chunkY, tile.sprite, localTileX, localTileY, border);
+    sceneGraph.addTileSprite(chunk.chunkX, chunk.chunkY, tile.sprite, localTileX, localTileY, border, layerName);
     chunk.setTile(localTileX, localTileY, layerName, tile);
 }
 
@@ -1119,7 +1119,6 @@ function setAnimation(obj, spritesheetName, animationName, onComplete = null) {
 }
 
 class SceneGraph {
-    #tileChunkContainers;
     #layers;
     #lightableLayerGroup;
     #notLightableLayerGroup;
@@ -1128,14 +1127,9 @@ class SceneGraph {
         this.stage = new Container();
         this.#lightableLayerGroup = new Container();
         this.#notLightableLayerGroup = new Container();
+        this.stage.addChild(this.#lightableLayerGroup, this.#notLightableLayerGroup);
 
-        this.gameObjects = new Container();
-        this.allTileSpritesContainer = new Container();
-        this.#tileChunkContainers = [];
         this.#layers = new Map();
-
-        this.gameObjects.addChild(this.allTileSpritesContainer);
-        this.stage.addChild(this.gameObjects, this.#lightableLayerGroup, this.#notLightableLayerGroup);
     }
 
     registerTileLayer(name, scrollable = true, lightable = true) {
@@ -1143,7 +1137,7 @@ class SceneGraph {
         const container = new Container();
         const group = lightable ? this.#lightableLayerGroup : this.#notLightableLayerGroup;
         group.addChild(container);
-        this.#layers.set(name, { name, type: 'tile', scrollable, lightable, container, chunkContainers: new Map() });
+        this.#layers.set(name, { name, type: 'tile', scrollable, lightable, container, chunkContainers: [] });
     }
 
     registerObjectLayer(name, scrollable = true, lightable = true) {
@@ -1155,39 +1149,47 @@ class SceneGraph {
     }
 
 
-    destroyAllTileChunkContainers() {
-        for(const chunkEntry of this.#tileChunkContainers) {
-            if(!chunkEntry) continue;
-            chunkEntry.container.removeFromParent();
-            chunkEntry.container.destroy({ children: false });
+    destroyAllTileChunks() {
+        for(const layer of this.#layers.values()) {
+            if(layer.type !== 'tile') continue;
+
+            for(const chunkEntry of layer.chunkContainers) {
+                if(!chunkEntry) continue;
+                chunkEntry.container.removeFromParent();
+                chunkEntry.container.destroy({ children: false });
+            }
+            layer.chunkContainers.length = 0;
         }
-        this.#tileChunkContainers.length = 0;
     }
 
     repositionTileChunks(newBorder) {
-        const nextContainers = [];
-        for(const chunkEntry of this.#tileChunkContainers) {
-            if(!chunkEntry) continue;
+        for(const layer of this.#layers.values()) {
+            if(layer.type !== 'tile') continue;
 
-            if(!newBorder.isChunkInBorder(chunkEntry.chunkX, chunkEntry.chunkY)) {
-                chunkEntry.container.removeFromParent();
-                chunkEntry.container.destroy({ children: false });
-                continue;
+            const nextContainers = [];
+            for(const chunkEntry of layer.chunkContainers) {
+                if(!chunkEntry) continue;
+
+                if(!newBorder.isChunkInBorder(chunkEntry.chunkX, chunkEntry.chunkY)) {
+                    chunkEntry.container.removeFromParent();
+                    chunkEntry.container.destroy({ children: false });
+                    continue;
+                }
+
+                const index = this.#getChunkIndex(chunkEntry.chunkX, chunkEntry.chunkY, newBorder);
+                const localLeftOfChunk = newBorder.localLeftPixelOfChunkFromGlobalChunkX(chunkEntry.chunkX);
+                const localTopOfChunk = newBorder.localTopPixelOfChunkFromGlobalChunkY(chunkEntry.chunkY);
+                chunkEntry.container.position.set(localLeftOfChunk, localTopOfChunk);
+                nextContainers[index] = chunkEntry;
             }
-
-            const index = this.#getChunkIndex(chunkEntry.chunkX, chunkEntry.chunkY, newBorder);
-            const localLeftOfChunk = newBorder.localLeftPixelOfChunkFromGlobalChunkX(chunkEntry.chunkX);
-            const localTopOfChunk = newBorder.localTopPixelOfChunkFromGlobalChunkY(chunkEntry.chunkY);
-            chunkEntry.container.position.set(localLeftOfChunk, localTopOfChunk);
-            nextContainers[index] = chunkEntry;
+            layer.chunkContainers = nextContainers;
         }
-        this.#tileChunkContainers = nextContainers;
     }
 
-    addTileSprite(chunkX, chunkY, sprite, localTileX, localTileY, border) {
+    addTileSprite(chunkX, chunkY, sprite, localTileX, localTileY, border, layerName) {
+        const layer = this.#getTileLayer(layerName);
         const index = this.#getChunkIndex(chunkX, chunkY, border);
-        const container = this.#tileChunkContainers[index]?.container
-            ?? this.#createTileChunkContainer(chunkX, chunkY, index, border);
+        const container = layer.chunkContainers[index]?.container ?? this.#createTileChunkContainer(layer, chunkX, chunkY, index, border);
         const sizeUnitsConverter = border.getSizeUnitsConverter();
         const leftTilePixel = sizeUnitsConverter.leftPixelOfTile(localTileX);
         const topTilePixel = sizeUnitsConverter.topPixelOfTile(localTileY);
@@ -1210,13 +1212,14 @@ class SceneGraph {
     }
 
 
+    getLightableLayerGroup() {
+        return this.#lightableLayerGroup;
+    }
+
     applyCameraTransform(camera, border) {
         const stageX = camera.toViewportPixelX(border.pixelLeft);
         const stageY = camera.toViewportPixelY(border.pixelTop);
         const scale = camera.getScale();
-
-        this.gameObjects.position.set(stageX, stageY);
-        this.gameObjects.scale.set(scale);
 
         for(const layer of this.#layers.values()) {
             if(!layer.scrollable) continue;
@@ -1227,6 +1230,13 @@ class SceneGraph {
     }
 
 
+    #getTileLayer(layerName) {
+        const layer = this.#layers.get(layerName);
+        if(!layer) throw new Error(`Unknown layer '${layerName}'.`);
+        if(layer.type !== 'tile') throw new Error(`Layer '${layerName}' is not a tile layer.`);
+        return layer;
+    }
+
     #getObjectLayer(layerName) {
         const layer = this.#layers.get(layerName);
         if(!layer) throw new Error(`Unknown layer '${layerName}'.`);
@@ -1235,14 +1245,14 @@ class SceneGraph {
     }
 
 
-    #createTileChunkContainer(chunkX, chunkY, index, border) {
+    #createTileChunkContainer(layer, chunkX, chunkY, index, border) {
         const container = new Container();
         container.cullable = true;
         const localLeftOfChunk = border.localLeftPixelOfChunkFromGlobalChunkX(chunkX);
         const localTopOfChunk = border.localTopPixelOfChunkFromGlobalChunkY(chunkY);
         container.position.set(localLeftOfChunk, localTopOfChunk);
-        this.#tileChunkContainers[index] = { chunkX, chunkY, container };
-        this.allTileSpritesContainer.addChild(container);
+        layer.chunkContainers[index] = { chunkX, chunkY, container };
+        layer.container.addChild(container);
         return container;
     }
 
@@ -1451,6 +1461,9 @@ class Game {
         this.view.domContainer = document.querySelector('#game-canvas-container');
         this.view.renderer = await this.#createRenderer(this.view.domContainer);
         this.view.sceneGraph = new SceneGraph();
+        this.view.sceneGraph.registerTileLayer(tileLayers.ground);
+        this.view.sceneGraph.registerTileLayer(tileLayers.wall);
+        this.view.sceneGraph.registerTileLayer(tileLayers.wallDecor);
         this.view.sceneGraph.registerObjectLayer(objectLayers.entities);
         this.view.sceneGraph.registerObjectLayer(objectLayers.debug, true, false);
         this.view.sceneGraph.registerObjectLayer(objectLayers.overlay, false, false);
@@ -1458,7 +1471,7 @@ class Game {
 
         this.camera = new Camera(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, this.config.camera);
         this.eventManager.registerInbox('Camera', eventsName.scaleWorldEvent);
-        this.lightManager = new LightManager(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, 0.5, this.view.sceneGraph.gameObjects, this.config);
+        this.lightManager = new LightManager(this.view.domContainer.clientWidth, this.view.domContainer.clientHeight, 0.5, this.view.sceneGraph.getLightableLayerGroup(), this.config);
     }
 
     #resize(width, height) {
@@ -1485,11 +1498,12 @@ class Game {
         });
         document.addEventListener('keyup', event => this.eventManager.clearEventForAll(event.code));
 
-        this.view.sceneGraph.gameObjects.eventMode = 'static';
-        this.view.sceneGraph.gameObjects.on('pointertap', event => {
+        const lightableLayerGroup = this.view.sceneGraph.getLightableLayerGroup();
+        lightableLayerGroup.eventMode = 'static';
+        lightableLayerGroup.on('pointertap', event => {
             if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(InputEvents.PointerTap, event);
         });
-        this.view.sceneGraph.gameObjects.on('wheel', event => {
+        lightableLayerGroup.on('wheel', event => {
             if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(eventsName.scaleWorldEvent, event);
         });
 
@@ -1660,7 +1674,7 @@ class MainScene {
     }
 
     stop() {
-        this.game.view.sceneGraph.destroyAllTileChunkContainers();
+        this.game.view.sceneGraph.destroyAllTileChunks();
         removeAllObjsOnChunks(this.gridStore.chunks, this.game, this.game.poolManager);
         this.game.poolManager.forEachUsed(poolNames.fireballs, fireball => this.game.releaseObj(fireball));
         this.game.poolManager.forEachUsed(poolNames.explosions, explosion => this.game.releaseObj(explosion));
@@ -1773,7 +1787,7 @@ class TombScene {
     }
 
     stop() {
-        this.game.view.sceneGraph.destroyAllTileChunkContainers();
+        this.game.view.sceneGraph.destroyAllTileChunks();
         removeAllObjsOnChunks(this.gridStore.chunks, this.game, this.game.poolManager);
         this.game.poolManager.forEachUsed(poolNames.fireballs, fireball => this.game.releaseObj(fireball));
         this.game.poolManager.forEachUsed(poolNames.explosions, explosion => this.game.releaseObj(explosion));
