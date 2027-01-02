@@ -301,8 +301,8 @@ function createPlayer(globalPixelX, globalPixelY, collisionManager, eventManager
     player.hotbar.hands.increaseItem(config.items.fireballWand.key, config, 2);
 
     eventManager.registerInbox('Player', InputEvents.KeyW, InputEvents.KeyA, InputEvents.KeyS, InputEvents.KeyD, InputEvents.PointerTap,
-        eventsName.hotBarLeftHandClickEvent, eventsName.hotBarRightHandClickEvent, eventsName.hotBarArmorClickEvent, eventsName.hotBarBootsClickEvent,
-        eventsName.hotBarDropItemToSlotEvent, eventsName.hotBarDropItemToWorldEvent);
+        InputEvents.PointerDown, InputEvents.PointerUp, eventsName.hotBarLeftHandClickEvent, eventsName.hotBarRightHandClickEvent, eventsName.hotBarArmorClickEvent,
+        eventsName.hotBarBootsClickEvent, eventsName.hotBarDropItemToSlotEvent, eventsName.hotBarDropItemToWorldEvent);
     sceneGraph.addObjSprite(player.sprite, config.player.graphicLayer);
     setAnimation(player, config.assets.img.player.key, 'idle');
     return player;
@@ -335,15 +335,16 @@ function updatePlayerView(player, border, sceneGraph, config, ticker) {
     player.sprite.update(ticker);
 }
 
-function calculatePlayerVelocity(player, eventManager, deltaMS) {
+function calculatePlayerVelocityByKeyboard(player, eventManager, deltaMS) {
     player.velocity.x = eventManager.hasEvent('Player', InputEvents.KeyD) - eventManager.hasEvent('Player', InputEvents.KeyA);
     player.velocity.y = eventManager.hasEvent('Player', InputEvents.KeyS) - eventManager.hasEvent('Player', InputEvents.KeyW);
-    if(player.velocity.x !== 0) player.facingX = player.velocity.x > 0 ? 1 : -1;
     if(player.velocity.y !== 0 && player.velocity.x !== 0) {
         player.velocity.x *= 0.707106; //sin 45 degree
         player.velocity.y *= 0.707106; //cos 45 degree
     }
     player.velocity.scaleBy(player.speed * (deltaMS / 1000));
+
+    if(player.velocity.x !== 0) player.facingX = player.velocity.x > 0 ? 1 : -1;
 }
 
 function adjustPlayerVelocityByTiles(player, gridStore, collisionManager) {
@@ -458,7 +459,7 @@ function listenHotbarEvents(player, game, eventManager, gridStore, calendar, poo
 
 function updatePlayer(player, game, eventManager, gridStore, collisionManager, calendar, camera, poolManager, sceneGraph, lightManager, audioManager, config, deltaMS) {
     listenHotbarEvents(player, game, eventManager, gridStore, calendar, poolManager, collisionManager, sceneGraph, config);
-    calculatePlayerVelocity(player, eventManager, deltaMS);
+    calculatePlayerVelocityByKeyboard(player, eventManager, deltaMS);
     adjustPlayerVelocityByTiles(player, gridStore, collisionManager);
     applyPlayerMovement(player, collisionManager, config, deltaMS);
     updatePlayerMoveSounds(player, gridStore, audioManager, config);
@@ -927,13 +928,13 @@ function createMinimap(eventManager, viewportWidth, viewportHeight, sceneGraph, 
         scroll: { isScrolling: false, scrollRecentX: 0, scrollRecentY: 0 }
     };
 
-    eventManager.registerInbox('Minimap', InputEvents.KeyM, 'scaleMinimap', InputEvents.PointerDown, InputEvents.PointerUp, InputEvents.PointerMove, InputEvents.Resize);
+    eventManager.registerInbox('Minimap', InputEvents.KeyM, eventsName.scaleMinimapEvent, eventsName.minimapStartDragEvent, eventsName.minimapDropEvent, eventsName.minimapDragEvent, InputEvents.Resize);
     minimap.container.eventMode = 'static';
-    minimap.container.on('pointerupoutside', event => eventManager.pushEvent(InputEvents.PointerUp, event));
-    minimap.container.on('pointerup', event => eventManager.pushEvent(InputEvents.PointerUp, event));
-    minimap.container.on('pointerdown', event => eventManager.pushEvent(InputEvents.PointerDown, event));
-    minimap.container.on('globalpointermove', event => eventManager.pushEvent(InputEvents.PointerMove, event));
-    minimap.container.on('wheel', event => eventManager.pushEvent('scaleMinimap', event));
+    minimap.container.on('pointerupoutside', event => eventManager.pushEvent(eventsName.minimapDropEvent, event));
+    minimap.container.on('pointerup', event => eventManager.pushEvent(eventsName.minimapDropEvent, event));
+    minimap.container.on('pointerdown', event => eventManager.pushEvent(eventsName.minimapStartDragEvent, event));
+    minimap.container.on('globalpointermove', event => eventManager.pushEvent(eventsName.minimapDragEvent, event));
+    minimap.container.on('wheel', event => eventManager.pushEvent(eventsName.scaleMinimapEvent, event));
 
     minimap.container.addChild(minimap.staticObjects);
     minimap.container.visible = false;
@@ -1032,7 +1033,7 @@ function switchMinimapVisibility(minimap, poolManager, border, sizeUnitsConverte
 function scaleMinimap(minimap, eventManager) {
     if(!minimap.container.visible) return;
 
-    const event = eventManager.pullEvent('Minimap', 'scaleMinimap');
+    const event = eventManager.pullEvent('Minimap', eventsName.scaleMinimapEvent);
     if(!event) return;
 
     minimap.scale += event.deltaY > 0 ? -0.1 : 0.1;
@@ -1041,14 +1042,14 @@ function scaleMinimap(minimap, eventManager) {
 }
 
 function scrollMinimap(minimap, eventManager) {
-    const pointerDownEvent = eventManager.pullEvent('Minimap', InputEvents.PointerDown);
+    const pointerDownEvent = eventManager.pullEvent('Minimap', eventsName.minimapStartDragEvent);
     if(pointerDownEvent) {
         minimap.scroll.isScrolling = true;
         minimap.scroll.scrollRecentX = pointerDownEvent.global.x;
         minimap.scroll.scrollRecentY = pointerDownEvent.global.y;
     }
 
-    const pointerMoveEvent = eventManager.pullEvent('Minimap', InputEvents.PointerMove);
+    const pointerMoveEvent = eventManager.pullEvent('Minimap', eventsName.minimapDragEvent);
     if(pointerMoveEvent && minimap.scroll.isScrolling) {
         minimap.left += pointerMoveEvent.global.x - minimap.scroll.scrollRecentX;
         minimap.top += pointerMoveEvent.global.y - minimap.scroll.scrollRecentY;
@@ -1057,7 +1058,7 @@ function scrollMinimap(minimap, eventManager) {
         minimap.scroll.scrollRecentY = pointerMoveEvent.global.y;
     }
 
-    const pointerUpEvent = eventManager.pullEvent('Minimap', InputEvents.PointerUp);
+    const pointerUpEvent = eventManager.pullEvent('Minimap', eventsName.minimapDropEvent);
     if(pointerUpEvent) {
         minimap.scroll.isScrolling = false;
     }
@@ -1486,6 +1487,18 @@ class Game {
         lightableLayerGroup.eventMode = 'static';
         lightableLayerGroup.on('pointertap', event => {
             if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(InputEvents.PointerTap, event);
+        });
+        lightableLayerGroup.on('pointerdown', event => {
+            if(this.sceneManager.isCurrentSceneRunning()) {
+                this.eventManager.pushEvent(InputEvents.PointerDown, event);
+                this.eventManager.clearEventForAll(InputEvents.PointerUp);
+            }
+        });
+        lightableLayerGroup.on('pointerup', event => {
+            if(this.sceneManager.isCurrentSceneRunning()) {
+                this.eventManager.pushEvent(InputEvents.PointerUp, event);
+                this.eventManager.clearEventForAll(InputEvents.PointerDown);
+            }
         });
         lightableLayerGroup.on('wheel', event => {
             if(this.sceneManager.isCurrentSceneRunning()) this.eventManager.pushEvent(eventsName.scaleWorldEvent, event);

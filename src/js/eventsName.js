@@ -5,3 +5,7 @@ export const hotBarArmorClickEvent = 'hotBarArmorClickEvent';
 export const hotBarBootsClickEvent = 'hotBarBootsClickEvent';
 export const hotBarDropItemToSlotEvent = 'hotBarDropItemToSlotEvent';
 export const hotBarDropItemToWorldEvent = 'hotBarDropItemToWorldEvent';
+export const minimapStartDragEvent = 'minimapStartDragAndDropEvent';
+export const minimapDragEvent = 'minimapDragEvent';
+export const minimapDropEvent = 'minimapFinishDragAndDropEvent';
+export const scaleMinimapEvent = 'scaleMinimapEvent';
