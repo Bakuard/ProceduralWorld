@@ -33,16 +33,6 @@ const tileLayers = Object.freeze({
     wallDecor: 'wallDecor'
 });
 
-const poolNames = Object.freeze({
-    drops: 'drops',
-    explosions: 'explosions',
-    fireballs: 'fireballs',
-    slimes: 'slimes',
-    trees: 'trees',
-    tombs: 'tombs',
-    tombExits: 'tombExits'
-});
-
 
 class Inventory {
     #items;
@@ -178,7 +168,7 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
     const border = gridStore.getBorder();
 
     while(count > 0) {
-        if(poolManager.getCountUsedItems(poolNames.drops) >= config.drop.maxCount) removeOldestDrop(game, gridStore, poolManager);
+        if(poolManager.getCountUsedItems(config.drop.poolName) >= config.drop.maxCount) removeOldestDrop(game, gridStore, poolManager, config);
 
         const addedDrops = Math.min(itemConfig.maxStackSize, count);
         count -= addedDrops;
@@ -187,7 +177,7 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         const x = MathUtil.clamp(globalBaseX + Math.cos(angle) * dropSpreadMaxRadius, border.pixelLeft, border.pixelRight - 1);
         const y = MathUtil.clamp(globalBaseY + Math.sin(angle) * dropSpreadMaxRadius, border.pixelTop, border.pixelBottom - 1);
 
-        const drop = poolManager.acquire(poolNames.drops, () => ({
+        const drop = poolManager.acquire(config.drop.poolName, () => ({
             sprite: createDropSprite(),
             velocity: new Vector()
         }));
@@ -204,34 +194,34 @@ function createDrop(globalBaseX, globalBaseY, dropSpreadMaxRadius, itemKey, coun
         sceneGraph.setObjSpritePosition(drop.sprite, x, y, border);
         drop.sprite.setSize(itemConfig.drop.spriteSize);
 
-        gridStore.getChunkByPixel(x, y)?.addObj(drop, poolNames.drops);
+        gridStore.getChunkByPixel(x, y)?.addObj(drop, config.drop.poolName);
         sceneGraph.addObjSprite(drop.sprite, config.drop.graphicLayer);
     }
 }
 
-function changeDropChunk(drop, oldX, oldY, newX, newY, gridStore) {
+function changeDropChunk(drop, oldX, oldY, newX, newY, gridStore, config) {
     const currentChunk = gridStore.getChunkByPixel(oldX, oldY);
     const nextChunk = gridStore.getChunkByPixel(newX, newY);
     if(currentChunk === nextChunk) return;
 
-    currentChunk?.removeObj(drop, poolNames.drops);
-    nextChunk?.addObj(drop, poolNames.drops);
+    currentChunk?.removeObj(drop, config.drop.poolName);
+    nextChunk?.addObj(drop, config.drop.poolName);
 }
 
-function moveDrop(drop, gridStore) {
+function moveDrop(drop, gridStore, config) {
     if(drop.velocity.isZero()) return;
 
     const oldX = drop.x;
     const oldY = drop.y;
     drop.x += drop.velocity.x;
     drop.y += drop.velocity.y;
-    changeDropChunk(drop, oldX, oldY, drop.x, drop.y, gridStore);
+    changeDropChunk(drop, oldX, oldY, drop.x, drop.y, gridStore, config);
 }
 
 function updateAllDrops(game, poolManager, gridStore, player, config, deltaMS) {
     const maxStep = config.drop.magnetSpeed * (deltaMS / 1000);
 
-    poolManager.forEachUsed(poolNames.drops, drop => {
+    poolManager.forEachUsed(config.drop.poolName, drop => {
         const dx = player.x - drop.x;
         const dy = player.y - drop.y;
         const dist = Math.hypot(dx, dy);
@@ -242,35 +232,35 @@ function updateAllDrops(game, poolManager, gridStore, player, config, deltaMS) {
         if(dist > config.drop.pickupRadius) {
             const step = Math.min(dist, maxStep);
             drop.velocity.set(dx / dist, dy / dist).scaleBy(step);
-            moveDrop(drop, gridStore);
+            moveDrop(drop, gridStore, config);
         } else {
             const remaining = player.hotbar.hands.increaseItem(drop.type, config, drop.count);
             drop.count = remaining;
             drop.isAttracted = false;
             drop.velocity.set(0, 0);
-            if(remaining === 0) removeDrop(drop, game, gridStore);
+            if(remaining === 0) removeDrop(drop, game, gridStore, config);
         }
     });
 }
 
-function updateAllDropsView(poolManager, calendar, border, sceneGraph) {
-    poolManager.forEachUsed(poolNames.drops, drop => {
+function updateAllDropsView(poolManager, calendar, border, sceneGraph, config) {
+    poolManager.forEachUsed(config.drop.poolName, drop => {
         sceneGraph.setObjSpritePosition(drop.sprite, drop.x, drop.y, border);
         if(!drop.isAttracted && drop.animation?.name === 'bob') drop.sprite.y += Math.sin(calendar.getTotalMs() / 1000 * drop.animation.bobSpeedInRadPerSec + drop.animationPhase) * drop.animation.bobAmplitudeInPixels;
     });
 }
 
-function removeDrop(drop, game, gridStore) {
+function removeDrop(drop, game, gridStore, config) {
     game.releaseObj(drop);
-    gridStore.getChunkByPixel(drop.x, drop.y)?.removeObj(drop, poolNames.drops);
+    gridStore.getChunkByPixel(drop.x, drop.y)?.removeObj(drop, config.drop.poolName);
 }
 
-function removeOldestDrop(game, gridStore, poolManager) {
+function removeOldestDrop(game, gridStore, poolManager, config) {
     let oldestDrop = null;
-    poolManager.forEachUsed(poolNames.drops, drop => {
+    poolManager.forEachUsed(config.drop.poolName, drop => {
         if(!oldestDrop || drop.createdAtMs < oldestDrop.createdAtMs) oldestDrop = drop;
     });
-    if(oldestDrop) removeDrop(oldestDrop, game, gridStore);
+    if(oldestDrop) removeDrop(oldestDrop, game, gridStore, config);
 }
 
 
@@ -489,7 +479,7 @@ function createExplosionSprite(config) {
 }
 
 function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, sceneGraph, lightManager, audioManager, config) {
-    const explosion = poolManager.acquire(poolNames.explosions, () => (
+    const explosion = poolManager.acquire(config.explosion.poolName, () => (
         {
             type: objectTypes.explosion,
             sprite: createExplosionSprite(config),
@@ -507,8 +497,8 @@ function createExplosion(globalPixelX, globalPixelY, game, poolManager, border, 
     audioManager.playAs3D(config.assets.audio.fireballExplosion.key, globalPixelX, globalPixelY);
 }
 
-function updateAllExplosionsView(poolManager, ticker) {
-    poolManager.forEachUsed(poolNames.explosions, explosion => explosion.sprite.update(ticker));
+function updateAllExplosionsView(poolManager, config, ticker) {
+    poolManager.forEachUsed(config.explosion.poolName, explosion => explosion.sprite.update(ticker));
 }
 
 
@@ -520,7 +510,7 @@ function createFireballSprite(config) {
 }
 
 function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPixelY, lifeTimeInMillis, speed, damage, owner, poolManager, sceneGraph, lightManager, collisionManager, config) {
-    let fireball = poolManager.acquire(poolNames.fireballs, () => {
+    let fireball = poolManager.acquire(config.fireball.poolName, () => {
         const newFireball = {
             type: objectTypes.fireball,
             velocity: new Vector(),
@@ -546,7 +536,7 @@ function createFireball(globalPixelX, globalPixelY, globalAimPixelX, globalAimPi
 }
 
 function updateAllFireballsView(poolManager, lightManager, border, sceneGraph, config, ticker) {
-    poolManager.forEachUsed(poolNames.fireballs, fireball => {
+    poolManager.forEachUsed(config.fireball.poolName, fireball => {
         sceneGraph.setObjSpritePosition(fireball.sprite, fireball.x, fireball.y, border, config.fireball.zIndexOffset);
         lightManager.setLightPointPosition(fireball.lightPoint, fireball.x, fireball.y, border);
         fireball.sprite.rotation = fireball.velocity.getAngleInRadian();
@@ -574,7 +564,7 @@ function applyFireballMovement(fireball, collisionManager) {
 }
 
 function updateAllFireballs(game, poolManager, gridStore, sceneGraph, lightManager, collisionManager, audioManager, config, deltaMS) {
-    poolManager.forEachUsed(poolNames.fireballs, fireball => {
+    poolManager.forEachUsed(config.fireball.poolName, fireball => {
         calculateFireballVelocity(fireball, deltaMS);
         adjustFireballVelocityByTiles(fireball, gridStore);
 
@@ -616,7 +606,7 @@ function createSlimeSprite(config) {
 }
 
 function createSlime(globalPixelX, globalPixelY, chunk, poolManager, sceneGraph, collisionManager, config) {
-    const slime = poolManager.acquire(poolNames.slimes, () => {
+    const slime = poolManager.acquire(config.slime.poolName, () => {
         const result = {
             type: objectTypes.slime,
             speed: config.slime.speed,
@@ -670,8 +660,8 @@ function spawnSlimes(calendar, spawnSlimeTimer, gridStore, poolManager, sceneGra
     }
 }
 
-function updateAllSlimesView(poolManager, border, sceneGraph, ticker) {
-    poolManager.forEachUsed(poolNames.slimes, slime => {
+function updateAllSlimesView(poolManager, border, sceneGraph, config, ticker) {
+    poolManager.forEachUsed(config.slime.poolName, slime => {
         sceneGraph.setObjSpritePosition(slime.sprite, slime.x, slime.y, border);
         slime.sprite.update(ticker);
     });
@@ -720,7 +710,7 @@ function updateSlimeJumpSound(slime, isJumping, audioManager, config) {
 }
 
 function updateAllSlimes(game, poolManager, gridStore, collisionManager, player, audioManager, config, deltaMS) {
-    poolManager.forEachUsed(poolNames.slimes, slime => {
+    poolManager.forEachUsed(config.slime.poolName, slime => {
         if(slime.currentHealth <= 0 || !gridStore.getBorder().isPixelInBorder(slime.x, slime.y)) {
             removeSlime(slime, game, gridStore);
             return;
@@ -847,7 +837,7 @@ function createTreeSprite(treeMeta) {
 }
 
 function createTree(treeMeta, chunk, poolManager, border, sceneGraph, config) {
-    const tree = poolManager.acquire(poolNames.trees, () => ({
+    const tree = poolManager.acquire(config.tree.poolName, () => ({
         type: treeMeta.treeType,
         sprite: createTreeSprite(treeMeta)
     }));
@@ -866,7 +856,7 @@ function createDungeonEntranceSprite(dungeonEntranceMeta) {
 }
 
 function createDungeonEntrance(dungeonEntranceMeta, chunk, poolManager, border, sceneGraph, collisionManager, config) {
-    const dungeonEntrance = poolManager.acquire(poolNames.tombs, () => {
+    const dungeonEntrance = poolManager.acquire(config.dungeonEntrance.poolName, () => {
         const result = {
             type: dungeonEntranceMeta.dungeonType,
             sprite: createDungeonEntranceSprite(dungeonEntranceMeta)
@@ -915,7 +905,7 @@ function recenterWorldOnPixel(pixelX, pixelY, game, gridStore, lightManager, col
     for(let chunk of result.retainedChunks) {
         chunk.forEachObj((obj, objType) => sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder));
     }
-    poolManager.forEachUsed(poolNames.explosions, obj => {
+    poolManager.forEachUsed(config.explosion.poolName, obj => {
         sceneGraph.setObjSpritePosition(obj.sprite, obj.x, obj.y, result.newBorder);
         lightManager.setLightPointPosition(obj.lightPoint, obj.x, obj.y, result.newBorder);
     });
@@ -983,7 +973,7 @@ function keepMinimapCenter(minimap, prevSizeInPixel) {
     }
 }
 
-function repaintMinimap(minimap, poolManager, border, sizeUnitsConverter) {
+function repaintMinimap(minimap, poolManager, border, sizeUnitsConverter, config) {
     if(!minimap.container.visible) return;
 
     minimap.staticObjects.clear();
@@ -995,8 +985,8 @@ function repaintMinimap(minimap, poolManager, border, sizeUnitsConverter) {
 
     drawObjectsOnMinimap(
         minimap, poolManager, border,
-        poolNames.trees,
-        poolNames.tombs
+        config.tree.poolName,
+        config.dungeonEntrance.poolName
     );
 
     minimap.container.setSize(minimap.sizeInPixel, minimap.sizeInPixel);
@@ -1029,12 +1019,12 @@ function drawObjectsOnMinimap(minimap, poolManager, border, ...objPoolNames) {
     }
 }
 
-function switchMinimapVisibility(minimap, poolManager, border, sizeUnitsConverter, eventManager) {
+function switchMinimapVisibility(minimap, poolManager, border, sizeUnitsConverter, eventManager, config) {
     if(eventManager.pullEvent('Minimap', InputEvents.KeyM)) {
         minimap.container.visible = !minimap.container.visible;
         if(!minimap.container.visible) return;
 
-        repaintMinimap(minimap, poolManager, border, sizeUnitsConverter);
+        repaintMinimap(minimap, poolManager, border, sizeUnitsConverter, config);
         alignMinimapToCenter(minimap);
     }
 }
@@ -1073,11 +1063,11 @@ function scrollMinimap(minimap, eventManager) {
     }
 }
 
-function updateMinimapView(minimap, poolManager, border, sizeUnitsConverter, eventManager) {
+function updateMinimapView(minimap, poolManager, border, sizeUnitsConverter, eventManager, config) {
     const resizeEvent = eventManager.pullEvent('Minimap', InputEvents.Resize);
     if(resizeEvent) resizeMinimap(minimap, resizeEvent.windowWidth, resizeEvent.windowHeight);
 
-    switchMinimapVisibility(minimap, poolManager, border, sizeUnitsConverter, eventManager);
+    switchMinimapVisibility(minimap, poolManager, border, sizeUnitsConverter, eventManager, config);
     scaleMinimap(minimap, eventManager);
     scrollMinimap(minimap, eventManager);
 }
@@ -1637,7 +1627,7 @@ class MainScene {
         if(this.gridStore.getBorder().checkDistanceToBorder(this.game.session.player.x, this.game.session.player.y, this.game.config.mainScene.grid.loadDistanceInChunk)) {
             recenterWorldOnPixel(this.game.session.player.x, this.game.session.player.y, this.game, this.gridStore, this.game.lightManager, this.game.collisionManager, this.game.poolManager, this.mapGenerator, this.sizeUnitsConverter, this.game.session.noiseGenerator, this.game.view.sceneGraph, this.game.config);
             this.game.updateCamera(this.gridStore.getBorder(), this.game.session.player.x, this.game.session.player.y);
-            repaintMinimap(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter);
+            repaintMinimap(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.config);
         }
 
         this.surfVoice = updateSurfAmbient(this.gridStore, this.game.audioManager, this.game.session.player, this.surfVoice, this.game.config);
@@ -1645,15 +1635,15 @@ class MainScene {
         //Обновляем внешний вид игровых объектов
         updatePlayerView(this.game.session.player, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
         updateAllFireballsView(this.game.poolManager, this.game.lightManager, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
-        updateAllExplosionsView(this.game.poolManager, ticker);
-        updateAllSlimesView(this.game.poolManager, this.gridStore.getBorder(), this.game.view.sceneGraph, ticker);
-        updateAllDropsView(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph);
+        updateAllExplosionsView(this.game.poolManager, this.game.config, ticker);
+        updateAllSlimesView(this.game.poolManager, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
+        updateAllDropsView(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config);
 
         //Обновляем освещение
         this.game.lightManager.updateAmbientLighting(this.game.session.calendar, this.game.view.renderer);
 
         //Обновляем внешний вид миникарту по необходимости
-        updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager);
+        updateMinimapView(this.minimap, this.game.poolManager, this.gridStore.getBorder(), this.sizeUnitsConverter, this.game.eventManager, this.game.config);
 
         //Обновляем видимые границы вокруг физических тел для дебага физики
         //this.game.view.debugGraphics.drawAllPhysicsBodies(this.gridStore.getBorder(), this.game.collisionManager);
@@ -1670,8 +1660,8 @@ class MainScene {
     stop() {
         this.game.view.sceneGraph.destroyAllTileChunks();
         removeAllObjsOnChunks(this.gridStore.chunks, this.game, this.game.poolManager);
-        this.game.poolManager.forEachUsed(poolNames.fireballs, fireball => this.game.releaseObj(fireball));
-        this.game.poolManager.forEachUsed(poolNames.explosions, explosion => this.game.releaseObj(explosion));
+        this.game.poolManager.forEachUsed(this.game.config.fireball.poolName, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(this.game.config.explosion.poolName, explosion => this.game.releaseObj(explosion));
         destroyMinimap(this.minimap, this.game.eventManager);
 
         this.game.lightManager.disableAmbientLighting();
@@ -1768,8 +1758,8 @@ class TombScene {
 
         updatePlayerView(this.game.session.player, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
         updateAllFireballsView(this.game.poolManager, this.game.lightManager, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config, ticker);
-        updateAllExplosionsView(this.game.poolManager, ticker);
-        updateAllDropsView(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph);
+        updateAllExplosionsView(this.game.poolManager, this.game.config, ticker);
+        updateAllDropsView(this.game.poolManager, this.game.session.calendar, this.gridStore.getBorder(), this.game.view.sceneGraph, this.game.config);
 
         this.game.lightManager.updateDungeonLighting(this.game.view.renderer);
 
@@ -1783,8 +1773,8 @@ class TombScene {
     stop() {
         this.game.view.sceneGraph.destroyAllTileChunks();
         removeAllObjsOnChunks(this.gridStore.chunks, this.game, this.game.poolManager);
-        this.game.poolManager.forEachUsed(poolNames.fireballs, fireball => this.game.releaseObj(fireball));
-        this.game.poolManager.forEachUsed(poolNames.explosions, explosion => this.game.releaseObj(explosion));
+        this.game.poolManager.forEachUsed(this.game.config.fireball.poolName, fireball => this.game.releaseObj(fireball));
+        this.game.poolManager.forEachUsed(this.game.config.explosion.poolName, explosion => this.game.releaseObj(explosion));
 
         this.game.lightManager.disableDungeonLighting();
         this.game.collisionManager.unregisterAllBodies();
@@ -1813,7 +1803,7 @@ class TombScene {
     }
 
     #createTombExit(globalPixelX, globalPixelY, width, height, poolManager, collisionManager) {
-        const tombExit = poolManager.acquire(poolNames.tombExits, () => {
+        const tombExit = poolManager.acquire(this.game.config.tombExit.poolName, () => {
             const exitObj = { type: objectTypes.tombExit };
             exitObj.body = collisionManager.createRectCollider(globalPixelX, globalPixelY, width, height, 0, 0, exitObj);
             return exitObj;

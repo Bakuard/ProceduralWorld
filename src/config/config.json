@@ -324,6 +324,7 @@
   },
   "drop": {
     "graphicLayer": "entities",
+    "poolName": "drops",
     "maxCount": 400,
     "defaultAnimation": {
       "name": "bob",
@@ -338,6 +339,7 @@
   },
   "fireball": {
     "graphicLayer": "entities",
+    "poolName": "fireballs",
     "zIndexOffset": 40,
     "spriteScale": 0.8,
     "lifeTimeInMillis": 1000,
@@ -351,6 +353,7 @@
   },
   "explosion": {
     "graphicLayer": "entities",
+    "poolName": "explosions",
     "spriteScale": 1.2,
     "lightPoint": {
       "radius": 200,
@@ -359,6 +362,7 @@
   },
   "slime": {
     "graphicLayer": "entities",
+    "poolName": "slimes",
     "spriteScale": 1.5,
     "maxSlimesInArea": 5,
     "minGrassTilePercentForSpawn": 0.75,
@@ -395,9 +399,14 @@
     "graphicLayer": "debug"
   },
   "tree": {
-    "graphicLayer": "entities"
+    "graphicLayer": "entities",
+    "poolName": "trees"
   },
   "dungeonEntrance": {
-    "graphicLayer": "entities"
+    "graphicLayer": "entities",
+    "poolName": "tombs"
+  },
+  "tombExit": {
+    "poolName": "tombExits"
   }
 }
